@@ -14,7 +14,7 @@
 
 ## Overview
 
-Peadra ("*wealth*" in Breton) is a free, secure, privacy-focused cross-platform application designed to streamline personal finance and asset management.
+**Peadra** ("*wealth*" in Breton) is a free, secure, privacy-focused cross-platform application designed to streamline personal finance and asset management.
 
 Built with **Flutter & Dart**, it runs natively on **Linux, Windows and Android**.  
 Your financial data stays **100% local**.  

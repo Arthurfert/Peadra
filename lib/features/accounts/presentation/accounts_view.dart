@@ -14,6 +14,7 @@ import '../../../core/services/currency_service.dart';
 import '../../../core/services/stock_service.dart';
 import '../../../core/responsive/responsive_layout.dart';
 import '../../../shared/widgets/peadra_modal.dart';
+import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/appear_animation.dart';
 import '../../dashboard/presentation/dashboard_shell.dart';
 
@@ -233,11 +234,16 @@ class _AccountsViewState extends State<AccountsView> {
             Row(
               children: [
                 Container(
-                  width: 12,
-                  height: 12,
+                  width: 32,
+                  height: 32,
                   decoration: BoxDecoration(
                     color: accountColor,
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    _accountTypeIcon(acct),
+                    size: 18,
+                    color: TagChip.readableTextColor(accountColor),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -954,3 +960,9 @@ class _RollingDigitsText extends StatelessWidget {
     return Row(mainAxisSize: MainAxisSize.min, children: charWidgets);
   }
 }
+
+IconData _accountTypeIcon(Account acct) => acct.isChecking
+    ? Icons.account_balance_wallet
+    : acct.isSavings
+        ? Icons.savings
+        : Icons.show_chart;

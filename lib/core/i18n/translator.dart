@@ -210,6 +210,7 @@ class Translator {
       'acc_starting_amount': 'Starting Amount',
       'acc_create_account': 'Create an account',
       'acc_currency': 'Currency',
+      'acc_default': 'Default account',
       'acc_delete_confirm': 'Are you sure you want to delete this account?',
       'acc_delete_transactions': 'Also delete associated transactions',
       'acc_delete_starting_amount': 'Also delete starting amount',
@@ -819,6 +820,7 @@ class Translator {
       'acc_starting_amount': 'Montant de d\u00e9part',
       'acc_create_account': 'Cr\u00e9er un compte',
       'acc_currency': 'Devise',
+      'acc_default': 'Compte par d\u00e9faut',
       'acc_delete_confirm':
           '\u00cates-vous s\u00fbr de vouloir supprimer ce compte ?',
       'acc_delete_transactions':
@@ -1464,6 +1466,7 @@ class Translator {
       'acc_starting_amount': 'Saldo inicial',
       'acc_create_account': 'Crear una cuenta',
       'acc_currency': 'Moneda',
+      'acc_default': 'Cuenta predeterminada',
       'acc_delete_confirm': '¿Seguro que quieres eliminar esta cuenta?',
       'acc_delete_transactions': 'Eliminar también las transacciones asociadas',
       'acc_delete_starting_amount': 'Eliminar también el saldo inicial',

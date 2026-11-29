@@ -487,6 +487,7 @@ class DatabaseManager {
         starting_amount REAL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         deleted_at DATE,
+        is_default INTEGER NOT NULL DEFAULT 0,
         UNIQUE(user_id, name),
         FOREIGN KEY (user_id) REFERENCES users(id)
       )
@@ -808,6 +809,13 @@ class DatabaseManager {
     if (oldVersion < 14) {
       await db.execute(
         'ALTER TABLE transactions ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    // v14 -> v15: default account used to preselect the account in the new
+    // transaction modal.
+    if (oldVersion < 15) {
+      await db.execute(
+        'ALTER TABLE accounts ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0',
       );
     }
   }
@@ -1277,6 +1285,7 @@ void setUserId(String userId) {
         currency: r['currency'] as String? ?? 'EUR',
         startingAmount: await _decryptAmount(r['starting_amount']),
         createdAt: r['created_at'] as String?,
+        isDefault: (r['is_default'] as int? ?? 0) == 1,
       ));
     }
     accounts.sort((a, b) => a.name.compareTo(b.name));
@@ -1301,6 +1310,7 @@ void setUserId(String userId) {
       currency: r['currency'] as String? ?? 'EUR',
       startingAmount: await _decryptAmount(r['starting_amount']),
       createdAt: r['created_at'] as String?,
+      isDefault: (r['is_default'] as int? ?? 0) == 1,
     );
   }
 
@@ -1347,6 +1357,7 @@ void setUserId(String userId) {
         currency: acctRow['currency'] as String? ?? 'EUR',
         startingAmount: startingAmount,
         createdAt: acctRow['created_at'] as String?,
+        isDefault: (acctRow['is_default'] as int? ?? 0) == 1,
         balance: balance,
       ));
     }
@@ -1368,6 +1379,22 @@ void setUserId(String userId) {
       return id;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Marks [accountId] as the default account for new transactions, clearing
+  /// the flag from every other account. Pass null to clear all.
+  Future<void> setDefaultAccount(String? accountId) async {
+    final db = await database;
+    await db.execute(
+      'UPDATE accounts SET is_default = 0 WHERE user_id = ? AND is_deleted = 0',
+      [_userId],
+    );
+    if (accountId != null) {
+      await db.execute(
+        'UPDATE accounts SET is_default = 1 WHERE id = ? AND user_id = ? AND is_deleted = 0',
+        [accountId, _userId],
+      );
     }
   }
 

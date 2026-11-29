@@ -14,6 +14,7 @@ import '../../../core/services/currency_service.dart';
 import '../../../core/services/stock_service.dart';
 import '../../../core/responsive/responsive_layout.dart';
 import '../../../shared/widgets/peadra_modal.dart';
+import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/appear_animation.dart';
 import '../../dashboard/presentation/dashboard_shell.dart';
 
@@ -233,24 +234,43 @@ class _AccountsViewState extends State<AccountsView> {
             Row(
               children: [
                 Container(
-                  width: 12,
-                  height: 12,
+                  width: 32,
+                  height: 32,
                   decoration: BoxDecoration(
                     color: accountColor,
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    _accountTypeIcon(acct),
+                    size: 18,
+                    color: TagChip.readableTextColor(accountColor),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    acct.name,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colors.text,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          acct.name,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: colors.text,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (acct.isDefault) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.star_rounded,
+                          size: 16,
+                          color: colors.accent,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 PopupMenuButton<String>(
@@ -262,6 +282,25 @@ class _AccountsViewState extends State<AccountsView> {
                   ),
                   onSelected: (v) => _handleMenuAction(v, acct, colors),
                   itemBuilder: (_) => [
+                    if (!acct.isStock)
+                      PopupMenuItem(
+                        value: 'default',
+                        child: Row(
+                          children: [
+                            Icon(
+                              acct.isDefault
+                                  ? Icons.check_circle
+                                  : Icons.radio_button_unchecked,
+                              size: 18,
+                              color: acct.isDefault
+                                  ? colors.accent
+                                  : colors.text,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(Translator.t('acc_default')),
+                          ],
+                        ),
+                      ),
                     PopupMenuItem(
                       value: 'edit',
                       child: Row(
@@ -445,6 +484,11 @@ class _AccountsViewState extends State<AccountsView> {
   ) {
     if (action == 'edit') {
       _showEditAccountDialog(acct, colors);
+    } else if (action == 'default') {
+      // Radio semantics: the chosen account is the only default from now on.
+      _db.setDefaultAccount(acct.id).then((_) {
+        if (mounted) _loadAccounts();
+      });
     } else if (action == 'delete') {
       _showDeleteConfirmation(acct, colors);
     }
@@ -916,3 +960,9 @@ class _RollingDigitsText extends StatelessWidget {
     return Row(mainAxisSize: MainAxisSize.min, children: charWidgets);
   }
 }
+
+IconData _accountTypeIcon(Account acct) => acct.isChecking
+    ? Icons.account_balance_wallet
+    : acct.isSavings
+        ? Icons.savings
+        : Icons.show_chart;

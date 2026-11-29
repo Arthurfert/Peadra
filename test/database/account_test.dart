@@ -590,6 +590,54 @@ void main() {
       });
     });
 
+    group('default account', () {
+      test('setDefaultAccount keeps exactly one default across switches',
+          () async {
+        final db = DatabaseManager.instance;
+        final a = (await db.addAccount('A', '#4CAF50', 'checking', 'EUR'))!;
+        final b = (await db.addAccount('B', '#2196F3', 'savings', 'EUR'))!;
+
+        await db.setDefaultAccount(a);
+        final first = await db.getAllAccounts();
+        expect(first.where((x) => x.isDefault).map((x) => x.id), [a]);
+
+        await db.setDefaultAccount(b);
+        final second = await db.getAllAccounts();
+        expect(second.where((x) => x.isDefault).map((x) => x.id), [b]);
+      });
+
+      test('setDefaultAccount(null) clears the default', () async {
+        final db = DatabaseManager.instance;
+        final a = (await db.addAccount('A', '#4CAF50', 'checking', 'EUR'))!;
+        await db.setDefaultAccount(a);
+
+        await db.setDefaultAccount(null);
+
+        final accounts = await db.getAllAccounts();
+        expect(accounts.any((x) => x.isDefault), isFalse);
+      });
+
+      test('accounts are alphabetical when no default exists', () async {
+        final db = DatabaseManager.instance;
+        await db.addAccount('Zeta', '#4CAF50', 'checking', 'EUR');
+        await db.addAccount('Alpha', '#2196F3', 'savings', 'EUR');
+
+        final accounts = await db.getAllAccounts();
+        expect(accounts.first.name, 'Alpha');
+        expect(accounts.any((x) => x.isDefault), isFalse);
+      });
+
+      test('account list still exposes the default flag with balances',
+          () async {
+        final db = DatabaseManager.instance;
+        final a = (await db.addAccount('A', '#4CAF50', 'checking', 'EUR'))!;
+        await db.setDefaultAccount(a);
+
+        final accounts = await db.getAccountsWithBalances();
+        expect(accounts.single.isDefault, isTrue);
+      });
+    });
+
     group('Account type constraints', () {
       test('rejects invalid account type', () async {
         final db = DatabaseManager.instance;

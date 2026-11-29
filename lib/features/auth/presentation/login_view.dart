@@ -59,10 +59,19 @@ class _LoginViewState extends State<LoginView> {
       final users = await _authService.getAllUsernames();
       final lastUser = await _db.getAppSetting('last_username');
       final savedLang = await _db.getAppSetting('last_language');
-      final biometricAvailable = await _biometricService.isAvailable();
-      final credentials = biometricAvailable
-          ? await _biometricService.loadCredentials()
-          : null;
+
+      // Biometrics are best-effort: a secure-storage failure must never stop
+      // the login screen from showing users, theme or language.
+      var biometricAvailable = false;
+      Map<String, dynamic>? credentials;
+      try {
+        biometricAvailable = await _biometricService.isAvailable();
+        credentials = biometricAvailable
+            ? await _biometricService.loadCredentials()
+            : null;
+      } catch (e) {
+        LogService().warn('Biometric state unavailable at login: $e');
+      }
 
       if (!mounted) return;
 

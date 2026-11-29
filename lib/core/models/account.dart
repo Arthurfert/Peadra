@@ -9,6 +9,7 @@ class Account {
   final String currency;
   final Decimal startingAmount;
   final String? createdAt;
+  final bool isDefault;
 
   Account({
     this.id,
@@ -19,6 +20,7 @@ class Account {
     this.currency = 'EUR',
     Decimal? startingAmount,
     this.createdAt,
+    this.isDefault = false,
   }) : startingAmount = startingAmount ?? Decimal.zero;
 
   bool get isChecking => type == 'checking';
@@ -45,6 +47,7 @@ class AccountWithBalance extends Account {
     required super.currency,
     super.startingAmount,
     super.createdAt,
+    super.isDefault,
     Decimal? balance,
   }) : balance = balance ?? Decimal.zero;
 }

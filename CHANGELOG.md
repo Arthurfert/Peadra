@@ -4,7 +4,7 @@
 
 ### New
 
-
+- Accounts: you can now choose a default account for new transactions
 
 ### Fixes
 

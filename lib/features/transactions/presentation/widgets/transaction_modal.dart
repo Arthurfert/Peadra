@@ -138,7 +138,11 @@ class _TransactionModalState extends State<TransactionModal> {
     }
 
     if (widget.accounts.isNotEmpty) {
-      _selectedAccountId ??= widget.accounts.first.id;
+      final defaultAccount = widget.accounts.firstWhere(
+        (a) => a.isDefault,
+        orElse: () => widget.accounts.first,
+      );
+      _selectedAccountId ??= defaultAccount.id;
       final transferAccounts = _transferAccounts;
       if (transferAccounts.isNotEmpty) {
         _sourceAccountId ??= transferAccounts.first.id;
@@ -147,7 +151,7 @@ class _TransactionModalState extends State<TransactionModal> {
             : transferAccounts.first.id;
       }
       if (widget.editTransaction == null && widget.editRecurring == null) {
-        _selectedCurrency = widget.accounts.first.currency;
+        _selectedCurrency = defaultAccount.currency;
       }
     }
 

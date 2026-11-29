@@ -242,15 +242,29 @@ class _AccountsViewState extends State<AccountsView> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    acct.name,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colors.text,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          acct.name,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: colors.text,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (acct.isDefault) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.star_rounded,
+                          size: 16,
+                          color: colors.accent,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 PopupMenuButton<String>(
@@ -262,6 +276,25 @@ class _AccountsViewState extends State<AccountsView> {
                   ),
                   onSelected: (v) => _handleMenuAction(v, acct, colors),
                   itemBuilder: (_) => [
+                    if (!acct.isStock)
+                      PopupMenuItem(
+                        value: 'default',
+                        child: Row(
+                          children: [
+                            Icon(
+                              acct.isDefault
+                                  ? Icons.check_circle
+                                  : Icons.radio_button_unchecked,
+                              size: 18,
+                              color: acct.isDefault
+                                  ? colors.accent
+                                  : colors.text,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(Translator.t('acc_default')),
+                          ],
+                        ),
+                      ),
                     PopupMenuItem(
                       value: 'edit',
                       child: Row(
@@ -445,6 +478,11 @@ class _AccountsViewState extends State<AccountsView> {
   ) {
     if (action == 'edit') {
       _showEditAccountDialog(acct, colors);
+    } else if (action == 'default') {
+      // Radio semantics: the chosen account is the only default from now on.
+      _db.setDefaultAccount(acct.id).then((_) {
+        if (mounted) _loadAccounts();
+      });
     } else if (action == 'delete') {
       _showDeleteConfirmation(acct, colors);
     }

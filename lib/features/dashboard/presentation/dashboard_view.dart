@@ -1219,14 +1219,13 @@ class _DashboardViewState extends State<DashboardView> {
     if (drilled) {
       if (_assetsDrillType == 'stock') {
         final holdings = _stockSnapshot?.holdings ?? const [];
-        for (var i = 0; i < holdings.length; i++) {
-          final holding = holdings[i];
+        for (final holding in holdings) {
           if (holding.value <= Decimal.zero) continue;
           drillData['${holding.displayName} (${holding.line.ticker})'] =
               holding.value;
-          drillColors['${holding.displayName} (${holding.line.ticker})'] =
-              PeadraTheme.presetColors[i % PeadraTheme.presetColors.length];
         }
+        // No explicit colors: the pie assigns its standard palette in
+        // size order, like every other pie chart.
       } else {
         for (final a in _accountsDistribution) {
           if ((a['type'] as String?) != _assetsDrillType) continue;

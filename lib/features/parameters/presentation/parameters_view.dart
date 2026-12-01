@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -22,6 +21,7 @@ import '../../../core/services/currency_service.dart';
 import '../../../core/services/export_service.dart';
 import '../../../core/services/update_service.dart';
 import '../../../shared/widgets/peadra_notification.dart';
+import '../../../shared/widgets/changelog_modal.dart';
 import '../../../shared/widgets/peadra_modal.dart';
 import '../../../core/services/log_service.dart';
 import '../../import_data/presentation/import_data_view.dart';
@@ -219,6 +219,7 @@ class _ParametersViewState extends State<ParametersView> {
                   : _buildUpdateAvailableTile(colors, update),
             ),
             _buildHideUpdateNotificationsTile(settings, colors),
+            _buildShowWhatsNewTile(settings, colors),
           ], icon: Icons.system_update),
           const SizedBox(height: 8),
           _buildSection(Translator.t('param_feedback'), colors, [
@@ -2425,6 +2426,32 @@ class _ParametersViewState extends State<ParametersView> {
     );
   }
 
+  Widget _buildShowWhatsNewTile(SettingsProvider settings, PeadraColors colors) {
+    if (ResponsiveLayout.isPhone(context)) {
+      return _mobileSettingRow(
+        colors,
+        Translator.t('param_show_whats_new'),
+        trailing: _boolStateButton(
+          colors,
+          settings.showWhatsNew,
+          (enabled) => settings.setShowWhatsNew(enabled, _db),
+        ),
+      );
+    }
+
+    return ListTile(
+      title: Text(Translator.t('param_show_whats_new'),
+          style: TextStyle(color: colors.text)),
+      subtitle: Text(Translator.t('param_show_whats_new_desc'),
+          style: TextStyle(color: colors.textSecondary, fontSize: 12)),
+      trailing: Switch(
+        value: settings.showWhatsNew,
+        onChanged: (value) => settings.setShowWhatsNew(value, _db),
+        activeThumbColor: colors.accent,
+      ),
+    );
+  }
+
   Widget _updateAvailableControl(PeadraColors c, UpdateInfo update) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -2435,7 +2462,12 @@ class _ParametersViewState extends State<ParametersView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextButton(
-                onPressed: () => _showChangelogDialog(c, update),
+                onPressed: () => showChangelogModal(
+                  context: context,
+                  colors: c,
+                  version: update.version,
+                  notes: update.releaseNotes,
+                ),
                 child: Text(
                   Translator.t('param_see_whats_new'),
                   style: TextStyle(color: c.success, fontSize: 12),
@@ -2500,84 +2532,6 @@ class _ParametersViewState extends State<ParametersView> {
           const SizedBox(height: 12),
           _updateAvailableControl(colors, update),
         ],
-      ),
-    );
-  }
-
-  void _showChangelogDialog(PeadraColors colors, UpdateInfo update) {
-    final notes = update.releaseNotes;
-    showPeadraModal(
-      context: context,
-      builder: (ctx) => PeadraModal(
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${update.version} - ${Translator.t('param_changelog_title')}',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: colors.text,
-                ),
-              ),
-            ),
-            IconButton(
-              icon: Icon(Icons.close,
-                  color: colors.placeholderColor, size: 20),
-              onPressed: () => Navigator.of(ctx).pop(),
-            ),
-          ],
-        ),
-        content: ConstrainedBox(
-          constraints:
-              const BoxConstraints(maxWidth: 500, maxHeight: 500),
-          child: SingleChildScrollView(
-            child: notes.isNotEmpty
-                ? Markdown(
-                    data: notes,
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-                    selectable: true,
-                        styleSheet: MarkdownStyleSheet(
-                          p: TextStyle(color: colors.text, fontSize: 14, height: 1.5),
-                          h1: TextStyle(color: colors.text, fontSize: 22, fontWeight: FontWeight.bold),
-                          h2: TextStyle(color: colors.text, fontSize: 18, fontWeight: FontWeight.bold),
-                          h3: TextStyle(color: colors.text, fontSize: 16, fontWeight: FontWeight.w600),
-                          h4: TextStyle(color: colors.text, fontSize: 14, fontWeight: FontWeight.w600),
-                          h5: TextStyle(color: colors.text, fontSize: 13, fontWeight: FontWeight.w600),
-                          h6: TextStyle(color: colors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
-                          blockquote: TextStyle(color: colors.textSecondary, fontSize: 14, height: 1.5),
-                          blockquoteDecoration: BoxDecoration(
-                            border: Border(
-                              left: BorderSide(color: colors.accent, width: 3),
-                            ),
-                          ),
-                          code: TextStyle(
-                            color: colors.textSecondary,
-                            fontSize: 13,
-                            fontFamily: 'monospace',
-                            backgroundColor: colors.bg,
-                          ),
-                          codeblockDecoration: BoxDecoration(
-                            color: colors.bg,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          listBullet: TextStyle(color: colors.text, fontSize: 14),
-                          listIndent: 24,
-                          horizontalRuleDecoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(color: colors.borderColor, width: 1),
-                            ),
-                          ),
-                          a: TextStyle(color: colors.accent, decoration: TextDecoration.underline),
-                        ),
-                      )
-                    : Text(
-                        Translator.t('param_changelog_empty'),
-                        style: TextStyle(color: colors.placeholderColor),
-                      ),
-          ),
-        ),
       ),
     );
   }

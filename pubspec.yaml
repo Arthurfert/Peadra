@@ -51,6 +51,7 @@ flutter:
   assets:
     - assets/Peadra.png
     - assets/Peadra_white.png
+    - assets/CHANGELOG.md
 
 flutter_launcher_icons:
   android: true

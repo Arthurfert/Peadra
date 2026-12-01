@@ -15,5 +15,6 @@ const bool defaultShowStatSubtitles = true;
 const bool defaultShowWorkHours = false;
 const double defaultHourlyRate = 0.0;
 const bool defaultHideUpdateNotifications = false;
+const bool defaultShowWhatsNew = true;
 
 const int globalSettingsUserId = 0;

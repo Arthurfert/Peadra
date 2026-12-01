@@ -326,6 +326,9 @@ class Translator {
       'param_hide_update_notifications': 'Update notifications',
       'param_hide_update_notifications_desc':
           'Hide the update banner when a new version is available.',
+      'param_show_whats_new': 'Show what\'s new',
+      'param_show_whats_new_desc':
+          'Show the release notes after an update.',
       'param_transactions': 'Transactions',
       'param_display_limit': 'Display limit',
       'param_display_limit_desc': 'Number of transactions loaded by default.',
@@ -947,6 +950,9 @@ class Translator {
       'param_hide_update_notifications': 'Notifications de mise \u00e0 jour',
       'param_hide_update_notifications_desc':
           'Masquer la banni\u00e8re lorsqu\'une nouvelle version est disponible.',
+      'param_show_whats_new': 'Afficher les nouveaut\u00e9s',
+      'param_show_whats_new_desc':
+          'Afficher les notes de version apr\u00e8s une mise \u00e0 jour.',
       'param_transactions': 'Transactions',
       'param_display_limit': "Limite d'affichage",
       'param_display_limit_desc':
@@ -1586,6 +1592,9 @@ class Translator {
       'param_hide_update_notifications': 'Notificaciones de actualización',
       'param_hide_update_notifications_desc':
           'Ocultar el banner de actualización cuando haya una nueva versión disponible.',
+      'param_show_whats_new': 'Mostrar novedades',
+      'param_show_whats_new_desc':
+          'Mostrar las notas de la versión después de una actualización.',
       'param_transactions': 'Transacciones',
       'param_display_limit': 'Límite de visualización',
       'param_display_limit_desc':

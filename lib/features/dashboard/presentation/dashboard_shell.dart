@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/i18n/translator.dart';
@@ -11,10 +10,11 @@ import '../../../core/providers/update_provider.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/theme/peadra_colors.dart';
 import '../../../core/services/update_service.dart';
+import '../../../core/services/changelog_service.dart';
 import '../../../core/responsive/responsive_layout.dart';
 import '../../../core/database/database_manager.dart';
 import '../../../core/utils/nav_views.dart';
-import '../../../shared/widgets/peadra_modal.dart';
+import '../../../shared/widgets/changelog_modal.dart';
 import '../../../sync/sync_service.dart';
 import '../../auth/presentation/login_view.dart';
 import '../../transactions/presentation/transactions_view.dart';
@@ -138,12 +138,43 @@ class _DashboardShellState extends State<DashboardShell> {
   void initState() {
     super.initState();
     _checkForUpdate();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _maybeShowWhatsNew();
       if (mounted) maybeShowRateAppPrompt(context);
     });
     _remoteDataSub = DatabaseManager.instance.onRemoteDataApplied.listen((_) {
       _refreshDashboard();
     });
+  }
+
+  /// Shows the bundled release notes once per version, after login, when the
+  /// app version changed since the last launch.
+  Future<void> _maybeShowWhatsNew() async {
+    final db = DatabaseManager.instance;
+    if (db.userId == null) return;
+    final current = await UpdateService().getCurrentVersion();
+    if (current.isEmpty || !mounted) return;
+
+    final lastSeen = await db.getSetting('whats_new_last_version');
+    if (lastSeen == current) return;
+    // Recorded even when the modal is skipped, so notes only follow true
+    // version changes (a fresh install has nothing to catch up on).
+    await db.setSetting('whats_new_last_version', current);
+    if (!mounted || lastSeen == null) return;
+    if (!context.read<SettingsProvider>().showWhatsNew) return;
+
+    final notes = await ChangelogService()
+        .notesForVersion(current, Translator.language);
+    if (notes == null || !mounted) return;
+
+    final colors = PeadraTheme.getColors(context.read<ThemeProvider>().themeName);
+    await showChangelogModal(
+      context: context,
+      colors: colors,
+      version: current,
+      notes: notes,
+    );
   }
 
   @override
@@ -228,7 +259,12 @@ class _DashboardShellState extends State<DashboardShell> {
                 ),
                 if (!isPhone) ...[
                   TextButton(
-                    onPressed: () => _showChangelogDialog(colors, update),
+                    onPressed: () => showChangelogModal(
+                      context: context,
+                      colors: colors,
+                      version: update.version,
+                      notes: update.releaseNotes,
+                    ),
                     child: Text(
                       Translator.t('param_see_whats_new'),
                       style: TextStyle(
@@ -260,117 +296,6 @@ class _DashboardShellState extends State<DashboardShell> {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showChangelogDialog(PeadraColors colors, UpdateInfo update) {
-    final notes = update.releaseNotes;
-    showPeadraModal(
-      context: context,
-      builder: (ctx) => PeadraModal(
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${update.version} - ${Translator.t('param_changelog_title')}',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: colors.text,
-                ),
-              ),
-            ),
-            IconButton(
-              icon: Icon(Icons.close, color: colors.placeholderColor, size: 20),
-              onPressed: () => Navigator.of(ctx).pop(),
-            ),
-          ],
-        ),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 500, maxHeight: 500),
-          child: SingleChildScrollView(
-            child: notes.isNotEmpty
-                ? Markdown(
-                    data: notes,
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-                    selectable: true,
-                    styleSheet: MarkdownStyleSheet(
-                      p: TextStyle(
-                        color: colors.text,
-                        fontSize: 14,
-                        height: 1.5,
-                      ),
-                      h1: TextStyle(
-                        color: colors.text,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      h2: TextStyle(
-                        color: colors.text,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      h3: TextStyle(
-                        color: colors.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      h4: TextStyle(
-                        color: colors.text,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      h5: TextStyle(
-                        color: colors.text,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      h6: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      blockquote: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 14,
-                        height: 1.5,
-                      ),
-                      blockquoteDecoration: BoxDecoration(
-                        border: Border(
-                          left: BorderSide(color: colors.accent, width: 3),
-                        ),
-                      ),
-                      code: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 13,
-                        fontFamily: 'monospace',
-                        backgroundColor: colors.bg,
-                      ),
-                      codeblockDecoration: BoxDecoration(
-                        color: colors.bg,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      listBullet: TextStyle(color: colors.text, fontSize: 14),
-                      listIndent: 24,
-                      horizontalRuleDecoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(color: colors.borderColor, width: 1),
-                        ),
-                      ),
-                      a: TextStyle(
-                        color: colors.accent,
-                        decoration: TextDecoration.underline,
-                      ),
-                    ),
-                  )
-                : Text(
-                    Translator.t('param_changelog_empty'),
-                    style: TextStyle(color: colors.placeholderColor),
-                  ),
           ),
         ),
       ),

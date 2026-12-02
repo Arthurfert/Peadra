@@ -30,8 +30,11 @@ class _StockViewState extends State<StockView> {
   final _db = DatabaseManager.instance;
   final _stocks = StockService.instance;
 
-  Account? _account;
   StockSnapshot? _snapshot;
+  List<Account> _accounts = [];
+  Map<String, StockSnapshot> _snapshots = {};
+  StockSnapshot? _aggregate;
+  String? _selectedAccountId;
   bool _loading = true;
   bool _refreshing = false;
   bool _refreshFailed = false;
@@ -79,30 +82,53 @@ class _StockViewState extends State<StockView> {
     final currency = _lastCurrency.isNotEmpty
         ? _lastCurrency
         : context.read<SettingsProvider>().currency;
-    final account = await _db.getStockAccount();
-    StockSnapshot? snapshot;
-    if (account != null) {
-      snapshot = await _stocks.buildSnapshot(
+    final accounts = await _db.getStockAccounts();
+    final snapshots = <String, StockSnapshot>{};
+    for (final account in accounts) {
+      if (account.id == null) continue;
+      final snapshot = await _stocks.buildSnapshot(
         account: account,
         targetCurrency: currency,
       );
+      if (snapshot != null) snapshots[account.id!] = snapshot;
     }
+    final aggregate = _stocks.aggregateSnapshots(
+      snapshots.values.toList(),
+      targetCurrency: currency,
+    );
+    final selected = snapshots.containsKey(_selectedAccountId)
+        ? _selectedAccountId
+        : null;
     if (!mounted) return;
     setState(() {
-      _account = account;
-      _snapshot = snapshot;
+      _accounts = accounts;
+      _snapshots = snapshots;
+      _aggregate = aggregate;
+      _selectedAccountId = selected;
+      _snapshot = selected == null ? aggregate : snapshots[selected];
       _loading = false;
     });
   }
 
+  void _selectAccount(String? id) {
+    setState(() {
+      _selectedAccountId = id;
+      _snapshot = id == null ? _aggregate : _snapshots[id];
+    });
+  }
+
   Future<void> _refreshQuotes({bool force = false}) async {
-    final account = _account;
-    if (account?.id == null || _refreshing) return;
-    final lines = await _db.getStockLines(account!.id!);
-    if (lines.isEmpty) return;
+    if (_accounts.isEmpty || _refreshing) return;
+    final tickers = <String>[];
+    for (final account in _accounts) {
+      if (account.id == null) continue;
+      final lines = await _db.getStockLines(account.id!);
+      tickers.addAll(lines.map((l) => l.ticker));
+    }
+    if (tickers.isEmpty) return;
     if (mounted) setState(() => _refreshing = true);
-    await _stocks.refreshAll(lines.map((l) => l.ticker), force: force);
-    final failed = lines.any((l) => _stocks.quoteFor(l.ticker) == null);
+    await _stocks.refreshAll(tickers, force: force);
+    final failed = tickers.any((l) => _stocks.quoteFor(l) == null);
     await _load();
     if (mounted) {
       setState(() {
@@ -110,17 +136,6 @@ class _StockViewState extends State<StockView> {
         _refreshFailed = failed;
       });
     }
-  }
-
-  Future<void> _createAccount(String currency) async {
-    var name = Translator.t('stock_title');
-    var id = await _db.addAccount(name, '#1976D2', 'stock', currency);
-    if (id == null) {
-      // A soft-deleted account can still hold the unique name; pick another.
-      name = '$name ${DateTime.now().millisecondsSinceEpoch % 10000}';
-      await _db.addAccount(name, '#1976D2', 'stock', currency);
-    }
-    await _load();
   }
 
   void _showInfoDialog(PeadraColors colors) {
@@ -207,7 +222,7 @@ class _StockViewState extends State<StockView> {
       children: [
         Expanded(child: _buildTitleText(colors)),
         _buildInfoButton(colors),
-        if (_account != null) _buildRefreshButton(colors),
+        if (_accounts.isNotEmpty) _buildRefreshButton(colors),
       ],
     );
   }
@@ -230,7 +245,7 @@ class _StockViewState extends State<StockView> {
             ] else
               const Spacer(),
             _buildInfoButton(colors),
-            if (_account != null) _buildRefreshButton(colors),
+            if (_accounts.isNotEmpty) _buildRefreshButton(colors),
           ],
         ),
       ],
@@ -249,10 +264,10 @@ class _StockViewState extends State<StockView> {
         final isWide = constraints.maxWidth > 800;
         final snapshot = _snapshot;
         final showHeaderCard =
-            isWide && !_loading && _account != null && snapshot != null;
+            isWide && !_loading && _accounts.isNotEmpty && snapshot != null;
         final showPeriod =
             isWide &&
-            _account != null &&
+            _accounts.isNotEmpty &&
             snapshot != null &&
             snapshot.history.length > 1;
         return Padding(
@@ -293,7 +308,7 @@ class _StockViewState extends State<StockView> {
                     child: CircularProgressIndicator(color: colors.accent),
                   ),
                 )
-              else if (_account == null)
+              else if (_accounts.isEmpty)
                 Expanded(
                   child: Center(
                     child: Column(
@@ -307,17 +322,16 @@ class _StockViewState extends State<StockView> {
                         const SizedBox(height: 12),
                         Text(
                           Translator.t('stock_no_account'),
+                          textAlign: TextAlign.center,
                           style: TextStyle(color: colors.textSecondary),
                         ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: colors.accent,
-                          ),
-                          onPressed: () => _createAccount(currency),
-                          child: Text(
-                            Translator.t('stock_create_account'),
-                            style: const TextStyle(color: Colors.white),
+                        const SizedBox(height: 4),
+                        Text(
+                          Translator.t('stock_create_account_hint'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.textSecondary,
+                            fontSize: 12,
                           ),
                         ),
                       ],
@@ -449,6 +463,10 @@ class _StockViewState extends State<StockView> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
+        if (_accounts.length > 1) ...[
+          _buildAccountSelector(colors),
+          const SizedBox(height: 12),
+        ],
         if (showSummary) _buildSummaryCard(colors, currency, snapshot),
         if (snapshot.history.length > 1) ...[
           if (showPeriodSelector) ...[
@@ -518,6 +536,81 @@ class _StockViewState extends State<StockView> {
             _buildHoldingCard(colors, holding),
       ],
     );
+  }
+
+  Widget _buildAccountSelector(PeadraColors colors) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildAccountChip(colors, null, Translator.t('stock_all')),
+            for (final account in _accounts)
+              _buildAccountChip(
+                colors,
+                account.id,
+                account.name,
+                color: account.color,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAccountChip(
+    PeadraColors colors,
+    String? id,
+    String label, {
+    String? color,
+  }) {
+    final selected = _selectedAccountId == id;
+    return GestureDetector(
+      onTap: () => _selectAccount(id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? colors.accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (color != null) ...[
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: PeadraTheme.hexToColor(color),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? Colors.white : colors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String? _accountNameOf(StockHoldingView holding) {
+    for (final account in _accounts) {
+      if (account.id == holding.line.accountId) return account.name;
+    }
+    return null;
   }
 
   Widget _buildPeriodSelector(PeadraColors colors, {bool scrollable = true}) {
@@ -647,6 +740,10 @@ class _StockViewState extends State<StockView> {
       holding.change,
       _snapshot?.currency ?? 'EUR',
     );
+    final accountName =
+        _selectedAccountId == null && _accounts.length > 1
+        ? _accountNameOf(holding)
+        : null;
 
     return Card(
       color: colors.surface,
@@ -673,9 +770,12 @@ class _StockViewState extends State<StockView> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${StockService.displayTicker(holding.line.ticker)} · '
-                      '${holding.remainingQuantity} × '
-                      '${CurrencyService.formatAmount(holding.line.buyPrice, holding.line.currency)}',
+                      [
+                        ?accountName,
+                        StockService.displayTicker(holding.line.ticker),
+                        '${holding.remainingQuantity} × '
+                            '${CurrencyService.formatAmount(holding.line.buyPrice, holding.line.currency)}',
+                      ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -878,15 +978,22 @@ class _StockViewState extends State<StockView> {
   }
 
   Future<void> _showAddLineDialog(PeadraColors colors) async {
-    final account = _account;
-    final snapshot = _snapshot;
-    if (account == null || snapshot == null) return;
+    if (_accounts.isEmpty) return;
+    final accounts = _accounts;
+    String? accountId = _selectedAccountId;
+    if (accountId == null && accounts.length == 1) {
+      accountId = accounts.first.id;
+    }
+    Account accountOf(String id) =>
+        accounts.firstWhere((a) => a.id == id);
 
     final tickerCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
     final quantityCtrl = TextEditingController(text: '1');
     final priceCtrl = TextEditingController();
-    var currency = account.currency;
+    var currency = accountId == null
+        ? accounts.first.currency
+        : accountOf(accountId).currency;
     var date = DateTime.now();
     var results = <StockSearchResult>[];
     var searching = false;
@@ -917,6 +1024,24 @@ class _StockViewState extends State<StockView> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: accountId,
+                    decoration: InputDecoration(
+                      labelText: Translator.t('stock_account'),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    items: [
+                      for (final a in accounts)
+                        DropdownMenuItem(value: a.id, child: Text(a.name)),
+                    ],
+                    onChanged: (v) => setDialogState(() {
+                      accountId = v;
+                      if (v != null) currency = accountOf(v).currency;
+                    }),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: tickerCtrl,
                     textCapitalization: TextCapitalization.characters,
@@ -1065,6 +1190,15 @@ class _StockViewState extends State<StockView> {
                   final ticker = tickerCtrl.text.trim().toUpperCase();
                   final quantity = int.tryParse(quantityCtrl.text.trim());
                   final price = Decimal.tryParse(priceCtrl.text.trim());
+                  if (accountId == null) {
+                    setDialogState(
+                      () => error = Translator.t('stock_account_required'),
+                    );
+                    return;
+                  }
+                  final selectedId = accountId!;
+                  final account = accountOf(selectedId);
+                  final snapshot = _snapshots[selectedId];
                   if (ticker.isEmpty || nameCtrl.text.trim().isEmpty) {
                     setDialogState(
                       () => error = Translator.t('stock_name_required'),
@@ -1099,14 +1233,14 @@ class _StockViewState extends State<StockView> {
                       Decimal.fromInt(quantity) *
                       price *
                       Decimal.parse(rate.toString());
-                  if (cost > snapshot.cashNative) {
+                  if (snapshot != null && cost > snapshot.cashNative) {
                     setDialogState(
                       () => error = Translator.t('stock_insufficient_cash'),
                     );
                     return;
                   }
                   await _db.addStockLine(
-                    accountId: account.id!,
+                    accountId: selectedId,
                     ticker: ticker,
                     name: nameCtrl.text.trim(),
                     quantity: quantity,
@@ -1139,8 +1273,11 @@ class _StockViewState extends State<StockView> {
     PeadraColors colors,
     StockHoldingView holding,
   ) async {
-    final account = _account;
-    if (account == null) return;
+    if (_accounts.isEmpty) return;
+    final account = _accounts.firstWhere(
+      (a) => a.id == holding.line.accountId,
+      orElse: () => _accounts.first,
+    );
     final quantityCtrl = TextEditingController(
       text: '${holding.remainingQuantity}',
     );

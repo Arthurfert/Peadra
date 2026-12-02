@@ -51,6 +51,7 @@ class Translator {
       'btn_edit': 'Edit',
       'btn_close': 'Close',
       'btn_done': 'Done',
+      'btn_understood': 'Understood',
       'common_enabled': 'Enabled',
       'common_disabled': 'Disabled',
       'btn_import': 'Import',
@@ -200,6 +201,9 @@ class Translator {
       'acc_delete_account': 'Delete Account',
       'acc_name': 'Account Name',
       'acc_type': 'Account Type',
+      'acc_change_type_blocked': 'Cannot change account type',
+      'acc_sell_stocks_first':
+          'Please sell your stocks before changing the account type.',
       'acc_checking': 'Checking Account',
       'acc_savings': 'Savings Account',
       'acc_checking_total': 'Checking total',
@@ -221,7 +225,12 @@ class Translator {
       'stock_title': 'Stock Market',
       'stock_no_account': 'No Stock Market account yet.',
       'stock_create_account': 'Create Stock Market account',
+      'stock_create_account_hint':
+          'Create a stock account from the Accounts view.',
       'stock_no_lines': 'No holdings yet.\nAdd a line to start tracking.',
+      'stock_all': 'All',
+      'stock_account': 'Stock account',
+      'stock_account_required': 'Choose a stock account',
       'stock_add_line': 'Add holding',
       'stock_sell': 'Sell',
       'stock_cash': 'Cash',
@@ -326,6 +335,9 @@ class Translator {
       'param_hide_update_notifications': 'Update notifications',
       'param_hide_update_notifications_desc':
           'Hide the update banner when a new version is available.',
+      'param_show_whats_new': 'Show what\'s new',
+      'param_show_whats_new_desc':
+          'Show the release notes after an update.',
       'param_transactions': 'Transactions',
       'param_display_limit': 'Display limit',
       'param_display_limit_desc': 'Number of transactions loaded by default.',
@@ -659,6 +671,7 @@ class Translator {
       'btn_edit': 'Modifier',
       'btn_close': 'Fermer',
       'btn_done': 'Termin\u00e9',
+      'btn_understood': 'Compris',
       'common_enabled': 'Activ\u00e9',
       'common_disabled': 'D\u00e9sactiv\u00e9',
       'btn_import': 'Importer',
@@ -810,6 +823,9 @@ class Translator {
       'acc_delete_account': 'Supprimer le compte',
       'acc_name': 'Nom du compte',
       'acc_type': 'Type de compte',
+      'acc_change_type_blocked': 'Type de compte inchangé',
+      'acc_sell_stocks_first':
+          "Veuillez vendre vos actions avant de changer le type de compte.",
       'acc_checking': 'Compte courant',
       'acc_savings': "Compte d'\u00e9pargne",
       'acc_checking_total': 'Total courant',
@@ -834,8 +850,13 @@ class Translator {
       'stock_title': 'Bourse',
       'stock_no_account': 'Aucun compte boursier pour le moment.',
       'stock_create_account': 'Cr\u00e9er un compte boursier',
+      'stock_create_account_hint':
+          'Cr\u00e9ez un compte boursier depuis la vue Comptes.',
       'stock_no_lines':
           'Aucune position pour le moment.\nAjoutez une ligne pour commencer.',
+      'stock_all': 'Tous',
+      'stock_account': 'Compte boursier',
+      'stock_account_required': 'Choisissez un compte boursier',
       'stock_add_line': 'Ajouter une position',
       'stock_sell': 'Vendre',
       'stock_cash': 'Tr\u00e9sorerie',
@@ -947,6 +968,9 @@ class Translator {
       'param_hide_update_notifications': 'Notifications de mise \u00e0 jour',
       'param_hide_update_notifications_desc':
           'Masquer la banni\u00e8re lorsqu\'une nouvelle version est disponible.',
+      'param_show_whats_new': 'Afficher les nouveaut\u00e9s',
+      'param_show_whats_new_desc':
+          'Afficher les notes de version apr\u00e8s une mise \u00e0 jour.',
       'param_transactions': 'Transactions',
       'param_display_limit': "Limite d'affichage",
       'param_display_limit_desc':
@@ -1306,6 +1330,7 @@ class Translator {
       'btn_edit': 'Editar',
       'btn_close': 'Cerrar',
       'btn_done': 'Hecho',
+      'btn_understood': 'Entendido',
       'common_enabled': 'Activado',
       'common_disabled': 'Desactivado',
       'btn_import': 'Importar',
@@ -1456,6 +1481,9 @@ class Translator {
       'acc_delete_account': 'Eliminar cuenta',
       'acc_name': 'Nombre de la cuenta',
       'acc_type': 'Tipo de cuenta',
+      'acc_change_type_blocked': 'No se puede cambiar el tipo de cuenta',
+      'acc_sell_stocks_first':
+          'Vende tus acciones antes de cambiar el tipo de cuenta.',
       'acc_checking': 'Cuenta corriente',
       'acc_savings': 'Cuenta de ahorros',
       'acc_checking_total': 'Total corriente',
@@ -1477,7 +1505,12 @@ class Translator {
       'stock_title': 'Bolsa',
       'stock_no_account': 'Aún no hay cuenta de bolsa.',
       'stock_create_account': 'Crear cuenta de bolsa',
+      'stock_create_account_hint':
+          'Crea una cuenta de bolsa desde la vista Cuentas.',
       'stock_no_lines': 'Aún no hay posiciones.\nAñade una línea para empezar.',
+      'stock_all': 'Todas',
+      'stock_account': 'Cuenta de bolsa',
+      'stock_account_required': 'Elige una cuenta de bolsa',
       'stock_add_line': 'Añadir posición',
       'stock_sell': 'Vender',
       'stock_cash': 'Efectivo',
@@ -1586,6 +1619,9 @@ class Translator {
       'param_hide_update_notifications': 'Notificaciones de actualización',
       'param_hide_update_notifications_desc':
           'Ocultar el banner de actualización cuando haya una nueva versión disponible.',
+      'param_show_whats_new': 'Mostrar novedades',
+      'param_show_whats_new_desc':
+          'Mostrar las notas de la versión después de una actualización.',
       'param_transactions': 'Transacciones',
       'param_display_limit': 'Límite de visualización',
       'param_display_limit_desc':

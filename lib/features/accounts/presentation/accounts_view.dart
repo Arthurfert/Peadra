@@ -541,11 +541,10 @@ class _AccountsViewState extends State<AccountsView> {
                       value: 'savings',
                       child: Text(Translator.t('acc_savings')),
                     ),
-                    if (!_accounts.any((a) => a.isStock))
-                      DropdownMenuItem(
-                        value: 'stock',
-                        child: Text(Translator.t('acc_stock')),
-                      ),
+                    DropdownMenuItem(
+                      value: 'stock',
+                      child: Text(Translator.t('acc_stock')),
+                    ),
                   ],
                   onChanged: (v) => setDialogState(() => type = v ?? 'savings'),
                 ),
@@ -671,7 +670,6 @@ class _AccountsViewState extends State<AccountsView> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (!acct.isStock) ...[
                 DropdownButtonFormField<String>(
                   initialValue: type,
                   decoration: InputDecoration(
@@ -697,7 +695,6 @@ class _AccountsViewState extends State<AccountsView> {
                   onChanged: (v) => setDialogState(() => type = v ?? acct.type),
                 ),
                 const SizedBox(height: 12),
-                ],
                 DropdownButtonFormField<String>(
                   initialValue: currency,
                   decoration: InputDecoration(
@@ -717,7 +714,9 @@ class _AccountsViewState extends State<AccountsView> {
                   onChanged: (v) => setDialogState(() => currency = v ?? 'EUR'),
                 ),
                 const SizedBox(height: 12),
-                if (type != 'stock') ...[
+                // A stock account carries its cash over, so the starting
+                // amount is derived from it instead of being editable.
+                if (type != 'stock' && !acct.isStock) ...[
                 TextField(
                   controller: startingAmountCtrl,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -761,9 +760,16 @@ class _AccountsViewState extends State<AccountsView> {
           ElevatedButton(
             onPressed: () async {
               if (nameCtrl.text.trim().isEmpty) return;
+              if (acct.isStock && type != 'stock') {
+                final openLines = await _db.getStockLines(acct.id!);
+                if (openLines.isNotEmpty) {
+                  if (ctx.mounted) _showSellStocksFirstDialog(colors);
+                  return;
+                }
+              }
               final startingAmount =
                   Decimal.tryParse(startingAmountCtrl.text) ?? Decimal.zero;
-              await _db.updateAccount(
+              final saved = await _db.updateAccount(
                 acct.id!,
                 nameCtrl.text.trim(),
                 color,
@@ -773,12 +779,42 @@ class _AccountsViewState extends State<AccountsView> {
                 updateNameInTransactions: true,
               );
               if (!ctx.mounted) return;
+              if (!saved) {
+                _showSellStocksFirstDialog(colors);
+                return;
+              }
               Navigator.pop(ctx);
               _loadAccounts();
             },
             style: ElevatedButton.styleFrom(backgroundColor: colors.accent),
             child: Text(
               Translator.t('btn_save'),
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSellStocksFirstDialog(PeadraColors colors) {
+    showPeadraModal(
+      context: context,
+      builder: (ctx) => PeadraModal(
+        title: Text(
+          Translator.t('acc_change_type_blocked'),
+          style: TextStyle(color: colors.text),
+        ),
+        content: Text(
+          Translator.t('acc_sell_stocks_first'),
+          style: TextStyle(color: colors.textSecondary),
+        ),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: colors.accent),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(
+              Translator.t('btn_close'),
               style: const TextStyle(color: Colors.white),
             ),
           ),

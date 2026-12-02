@@ -19,6 +19,7 @@ class SettingsProvider extends ChangeNotifier {
   bool _showWorkHours = defaultShowWorkHours;
   double _hourlyRate = defaultHourlyRate;
   bool _hideUpdateNotifications = defaultHideUpdateNotifications;
+  bool _showWhatsNew = defaultShowWhatsNew;
   List<String> _navOrder = List.of(defaultNavOrder);
 
   int get displayLimit => _displayLimit;
@@ -35,6 +36,7 @@ class SettingsProvider extends ChangeNotifier {
   bool get showWorkHours => _showWorkHours;
   double get hourlyRate => _hourlyRate;
   bool get hideUpdateNotifications => _hideUpdateNotifications;
+  bool get showWhatsNew => _showWhatsNew;
 
   /// Mobile navigation order: the first [mobileNavBarSlots] destinations
   /// sit in the bottom bar, the rest behind the burger menu.
@@ -56,6 +58,7 @@ class SettingsProvider extends ChangeNotifier {
       db.getSetting('show_work_hours', defaultValue: defaultShowWorkHours.toString()),
       db.getSetting('hourly_rate', defaultValue: defaultHourlyRate.toString()),
       db.getSetting('hide_update_notifications', defaultValue: defaultHideUpdateNotifications.toString()),
+      db.getSetting('show_whats_new', defaultValue: defaultShowWhatsNew.toString()),
       db.getSetting('nav_order', defaultValue: encodeNavOrder(defaultNavOrder)),
     ]);
     _displayLimit = int.tryParse(values[0] ?? defaultDisplayLimit.toString()) ?? defaultDisplayLimit;
@@ -72,7 +75,8 @@ class SettingsProvider extends ChangeNotifier {
     _showWorkHours = values[11] == 'true';
     _hourlyRate = double.tryParse(values[12] ?? '') ?? defaultHourlyRate;
     _hideUpdateNotifications = values[13] == 'true';
-    _navOrder = parseNavOrder(values[14]);
+    _showWhatsNew = values[14] == 'true';
+    _navOrder = parseNavOrder(values[15]);
     notifyListeners();
   }
 
@@ -185,6 +189,14 @@ class SettingsProvider extends ChangeNotifier {
     _hideUpdateNotifications = hide;
     await db.setSetting('hide_update_notifications', hide.toString());
     LogService().log('Hide update notifications set to $hide');
+    notifyListeners();
+  }
+
+  Future<void> setShowWhatsNew(bool show, DatabaseManager db) async {
+    if (_showWhatsNew == show) return;
+    _showWhatsNew = show;
+    await db.setSetting('show_whats_new', show.toString());
+    LogService().log('Show whats new set to $show');
     notifyListeners();
   }
 

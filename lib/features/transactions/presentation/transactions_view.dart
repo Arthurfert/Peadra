@@ -494,8 +494,8 @@ class _TransactionsViewState extends State<TransactionsView> {
     RecurringTransactionWithDetails? editRecurring,
   }) async {
     final accounts = await _db.getAllAccounts();
-    final stock = await _db.getStockAccount();
-    final transferAccounts = [...accounts, ?stock];
+    final stocks = await _db.getStockAccounts();
+    final transferAccounts = [...accounts, ...stocks];
     if (!mounted) return;
 
     final modal = TransactionModal(

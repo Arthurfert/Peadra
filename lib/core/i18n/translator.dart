@@ -200,6 +200,9 @@ class Translator {
       'acc_delete_account': 'Delete Account',
       'acc_name': 'Account Name',
       'acc_type': 'Account Type',
+      'acc_change_type_blocked': 'Cannot change account type',
+      'acc_sell_stocks_first':
+          'Please sell your stocks before changing the account type.',
       'acc_checking': 'Checking Account',
       'acc_savings': 'Savings Account',
       'acc_checking_total': 'Checking total',
@@ -813,6 +816,9 @@ class Translator {
       'acc_delete_account': 'Supprimer le compte',
       'acc_name': 'Nom du compte',
       'acc_type': 'Type de compte',
+      'acc_change_type_blocked': 'Type de compte inchangé',
+      'acc_sell_stocks_first':
+          "Veuillez vendre vos actions avant de changer le type de compte.",
       'acc_checking': 'Compte courant',
       'acc_savings': "Compte d'\u00e9pargne",
       'acc_checking_total': 'Total courant',
@@ -1462,6 +1468,9 @@ class Translator {
       'acc_delete_account': 'Eliminar cuenta',
       'acc_name': 'Nombre de la cuenta',
       'acc_type': 'Tipo de cuenta',
+      'acc_change_type_blocked': 'No se puede cambiar el tipo de cuenta',
+      'acc_sell_stocks_first':
+          'Vende tus acciones antes de cambiar el tipo de cuenta.',
       'acc_checking': 'Cuenta corriente',
       'acc_savings': 'Cuenta de ahorros',
       'acc_checking_total': 'Total corriente',

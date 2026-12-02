@@ -1406,11 +1406,12 @@ void setUserId(String userId) {
       [accountId, _userId],
     );
     if (existing.isEmpty) return false;
-    // A Stock Market account owns stock lines; changing it to a cash account
-    // would orphan them.
-    if ((existing.first['type'] as String?) == 'stock' &&
-        type != null &&
-        type != 'stock') {
+    // A Stock Market account can become a cash account once every holding is
+    // sold: only its free cash carries over and the stock history is dropped.
+    final oldType = existing.first['type'] as String?;
+    final convertingFromStock =
+        oldType == 'stock' && type != null && type != 'stock';
+    if (convertingFromStock && (await getStockLines(accountId)).isNotEmpty) {
       return false;
     }
 
@@ -1419,6 +1420,37 @@ void setUserId(String userId) {
     final oldCurrency = (existing.first['currency'] as String?) ?? defaultCurrency;
     final effectiveCurrency = currency ?? oldCurrency;
 
+    // Transfers stay linked to the account and keep counting in its balance,
+    // so the new starting amount is the cash they do not already cover.
+    var effectiveStartingAmount = startingAmount;
+    if (convertingFromStock) {
+      var carried = await _decryptAmount(existing.first['starting_amount']);
+      final flowRows = await db.query(
+        'SELECT amount FROM stock_cash_flows WHERE account_id = ? AND user_id = ?',
+        [accountId, _userId],
+      );
+      for (final row in flowRows) {
+        carried += await _decryptAmount(row['amount']);
+      }
+      final saleRows = await db.query(
+        'SELECT proceeds FROM stock_sales WHERE account_id = ? AND user_id = ? '
+        'AND is_deleted = 0',
+        [accountId, _userId],
+      );
+      for (final row in saleRows) {
+        carried += await _decryptAmount(row['proceeds']);
+      }
+      final lineRows = await db.query(
+        'SELECT buy_cost FROM stock_lines WHERE account_id = ? AND user_id = ? '
+        'AND is_deleted = 0',
+        [accountId, _userId],
+      );
+      for (final row in lineRows) {
+        carried -= await _decryptAmount(row['buy_cost']);
+      }
+      effectiveStartingAmount = carried;
+    }
+
     final encryptedName = await _encrypt(name);
     var sql = 'UPDATE accounts SET name = ?, color = ?, currency = ?';
     final args = <Object?>[encryptedName, color, effectiveCurrency];
@@ -1426,15 +1458,37 @@ void setUserId(String userId) {
       sql += ', type = ?';
       args.add(type);
     }
-    if (startingAmount != null) {
+    if (effectiveStartingAmount != null) {
       sql += ', starting_amount = ?';
-      args.add(await _encrypt(startingAmount.toString()));
+      args.add(await _encrypt(effectiveStartingAmount.toString()));
     }
     sql += ' WHERE id = ? AND user_id = ?';
     args.add(accountId);
     args.add(_userId);
     await db.execute(sql, args);
     _accountCurrencyCache.remove('${_userId}_$accountId');
+
+    if (convertingFromStock) {
+      // Stock rows and the hidden realized gain/loss rows describe the stock
+      // tracker; keeping them would double count the carried cash.
+      await db.execute(
+        'DELETE FROM stock_sales WHERE account_id = ? AND user_id = ?',
+        [accountId, _userId],
+      );
+      await db.execute(
+        'DELETE FROM stock_lines WHERE account_id = ? AND user_id = ?',
+        [accountId, _userId],
+      );
+      await db.execute(
+        'DELETE FROM stock_cash_flows WHERE account_id = ? AND user_id = ?',
+        [accountId, _userId],
+      );
+      await db.execute(
+        'DELETE FROM transactions WHERE account_id = ? AND user_id = ? '
+        'AND is_hidden = 1',
+        [accountId, _userId],
+      );
+    }
 
     if (updateNameInTransactions && oldName != name) {
       await _updateTransferNames(db, oldName, name);

@@ -431,5 +431,93 @@ void main() {
         isNull,
       );
     });
+
+    test(
+      'a stock account becomes a cash account once its holdings are sold',
+      () async {
+        final db = DatabaseManager.instance;
+        final checkingId = await db.addAccount(
+          'Checking',
+          '#4CAF50',
+          'checking',
+          'EUR',
+          startingAmount: Decimal.fromInt(1000),
+        );
+        final stockId = await db.addAccount(
+          'Broker',
+          '#1976D2',
+          'stock',
+          'EUR',
+        );
+        final today = DateTime.now().toIso8601String().substring(0, 10);
+        await db.addTransfer(
+          sourceId: checkingId!,
+          destId: stockId!,
+          amount: Decimal.fromInt(1000),
+          date: today,
+        );
+        final lineId = await db.addStockLine(
+          accountId: stockId,
+          ticker: 'NASDAQ:AAPL',
+          name: 'Apple Inc.',
+          quantity: 1,
+          buyPrice: Decimal.fromInt(200),
+          currency: 'EUR',
+          boughtAt: today,
+          buyCost: Decimal.fromInt(200),
+        );
+
+        // Open holdings keep the account in stock mode.
+        expect(
+          await db.updateAccount(
+            stockId,
+            'Broker',
+            '#1976D2',
+            type: 'checking',
+            currency: 'EUR',
+            startingAmount: Decimal.zero,
+          ),
+          isFalse,
+        );
+
+        await db.sellStockLine(
+          lineId: lineId!,
+          quantity: 1,
+          sellPrice: Decimal.fromInt(250),
+          date: today,
+          accountCurrency: 'EUR',
+        );
+
+        expect(
+          await db.updateAccount(
+            stockId,
+            'Broker',
+            '#1976D2',
+            type: 'checking',
+            currency: 'EUR',
+            startingAmount: Decimal.zero,
+          ),
+          isTrue,
+        );
+
+        final accounts = await db.getAccountsWithBalances();
+        final broker = accounts.firstWhere((a) => a.id == stockId);
+        expect(broker.type, 'checking');
+        // 1000 transferred in + 250 proceeds - 200 buy cost.
+        expect(broker.balance, Decimal.fromInt(1050));
+        expect(broker.startingAmount, Decimal.fromInt(50));
+
+        // The deposit transfer stays linked to the account.
+        final linked = (await db.getTransactions()).where(
+          (t) => t.accountId == stockId,
+        );
+        expect(linked, hasLength(1));
+        expect(linked.single.amount, Decimal.fromInt(1000));
+
+        expect(await db.getStockAccount(), isNull);
+        expect(await db.getStockLines(stockId, includeSold: true), isEmpty);
+        expect(await db.getStockSales(stockId), isEmpty);
+      },
+    );
   });
 }

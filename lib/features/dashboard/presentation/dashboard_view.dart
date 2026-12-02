@@ -72,6 +72,8 @@ class _DashboardViewState extends State<DashboardView> {
   String _lastDashboardPieView = '';
   String _lastAssetsGranularity = '';
   StockSnapshot? _stockSnapshot;
+  List<Account> _stockAccounts = [];
+  Map<String, StockSnapshot> _stockSnapshots = {};
   bool _stockRefreshRequested = false;
 
   @override
@@ -262,13 +264,20 @@ class _DashboardViewState extends State<DashboardView> {
             : Future<Decimal?>.value(null)),
       ]);
 
-      final stockAccount = await _db.getStockAccount();
-      final stockSnapshot = stockAccount == null
-          ? null
-          : await StockService.instance.buildSnapshot(
-              account: stockAccount,
-              targetCurrency: currency,
-            );
+      final stockAccounts = await _db.getStockAccounts();
+      final stockSnapshots = <String, StockSnapshot>{};
+      for (final stockAccount in stockAccounts) {
+        if (stockAccount.id == null) continue;
+        final snapshot = await StockService.instance.buildSnapshot(
+          account: stockAccount,
+          targetCurrency: currency,
+        );
+        if (snapshot != null) stockSnapshots[stockAccount.id!] = snapshot;
+      }
+      final stockSnapshot = StockService.instance.aggregateSnapshots(
+        stockSnapshots.values.toList(),
+        targetCurrency: currency,
+      );
 
       var totalAssets = (results[2] as Decimal?) ?? Decimal.zero;
       var previousTotalAssets = (results[14] as Decimal?) ?? Decimal.zero;
@@ -283,7 +292,7 @@ class _DashboardViewState extends State<DashboardView> {
           (results[4] as List<Map<String, dynamic>>?) ?? [];
       var assetsHistory = (results[6] as List<Map<String, dynamic>>?) ?? [];
 
-      if (stockSnapshot != null && stockAccount != null) {
+      if (stockSnapshot != null && stockAccounts.isNotEmpty) {
         totalAssets += stockSnapshot.total;
         previousTotalAssets += stockSnapshot.valueAt(thisMonthStart);
         previousTotalAssetsMonthAgo += stockSnapshot.valueAt(
@@ -297,7 +306,7 @@ class _DashboardViewState extends State<DashboardView> {
           ...accountsDistribution,
           {
             'name': Translator.t('acc_stock'),
-            'color': stockAccount.color,
+            'color': stockAccounts.first.color,
             'type': 'stock',
             'value': stockSnapshot.total.toDouble(),
             'nativeValue': stockSnapshot.total.toDouble(),
@@ -330,6 +339,8 @@ class _DashboardViewState extends State<DashboardView> {
           _totalAssetsBeforeLastMonth = totalAssetsBeforeLastMonth;
           _totalAssetsAtLastMonthSameDay = totalAssetsAtLastMonthSameDay;
           _stockSnapshot = stockSnapshot;
+          _stockAccounts = stockAccounts;
+          _stockSnapshots = stockSnapshots;
           _expenseDrillTag = null;
           _incomeDrillTag = null;
           _expenseShowAll = false;
@@ -342,11 +353,11 @@ class _DashboardViewState extends State<DashboardView> {
           _incomeDrillLoading = false;
           _loading = false;
         });
-        if (stockAccount != null &&
+        if (stockAccounts.isNotEmpty &&
             stockSnapshot != null &&
             !_stockRefreshRequested) {
           _stockRefreshRequested = true;
-          unawaited(_refreshStockQuotes(stockAccount));
+          unawaited(_refreshStockQuotes(stockAccounts));
         }
       }
     } catch (e, stack) {
@@ -368,11 +379,15 @@ class _DashboardViewState extends State<DashboardView> {
     }
   }
 
-  Future<void> _refreshStockQuotes(Account account) async {
-    if (account.id == null) return;
-    final lines = await _db.getStockLines(account.id!);
-    if (lines.isEmpty) return;
-    await StockService.instance.refreshAll(lines.map((l) => l.ticker));
+  Future<void> _refreshStockQuotes(List<Account> accounts) async {
+    final tickers = <String>[];
+    for (final account in accounts) {
+      if (account.id == null) continue;
+      final lines = await _db.getStockLines(account.id!);
+      tickers.addAll(lines.map((l) => l.ticker));
+    }
+    if (tickers.isEmpty) return;
+    await StockService.instance.refreshAll(tickers);
   }
 
   List<Map<String, dynamic>> _addStockToHistory(
@@ -1218,14 +1233,14 @@ class _DashboardViewState extends State<DashboardView> {
     final Map<String, String> drillColors = {};
     if (drilled) {
       if (_assetsDrillType == 'stock') {
-        final holdings = _stockSnapshot?.holdings ?? const [];
-        for (final holding in holdings) {
-          if (holding.value <= Decimal.zero) continue;
-          drillData['${holding.displayName} (${holding.line.ticker})'] =
-              holding.value;
+        // Same treatment as the other account types: one slice per account.
+        for (final account in _stockAccounts) {
+          if (account.id == null) continue;
+          final snapshot = _stockSnapshots[account.id];
+          if (snapshot == null || snapshot.total <= Decimal.zero) continue;
+          drillData[account.name] = snapshot.total;
+          drillColors[account.name] = account.color;
         }
-        // No explicit colors: the pie assigns its standard palette in
-        // size order, like every other pie chart.
       } else {
         for (final a in _accountsDistribution) {
           if ((a['type'] as String?) != _assetsDrillType) continue;

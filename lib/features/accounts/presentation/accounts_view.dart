@@ -541,11 +541,10 @@ class _AccountsViewState extends State<AccountsView> {
                       value: 'savings',
                       child: Text(Translator.t('acc_savings')),
                     ),
-                    if (!_accounts.any((a) => a.isStock))
-                      DropdownMenuItem(
-                        value: 'stock',
-                        child: Text(Translator.t('acc_stock')),
-                      ),
+                    DropdownMenuItem(
+                      value: 'stock',
+                      child: Text(Translator.t('acc_stock')),
+                    ),
                   ],
                   onChanged: (v) => setDialogState(() => type = v ?? 'savings'),
                 ),

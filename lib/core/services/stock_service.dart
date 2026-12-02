@@ -881,6 +881,106 @@ class StockService extends ChangeNotifier {
     );
   }
 
+  /// Sums several stock accounts into one snapshot for the "All" tab and the
+  /// dashboard totals. Daily points are kept only when every account has a
+  /// daily history; otherwise the aggregate falls back to month ends.
+  StockSnapshot? aggregateSnapshots(
+    List<StockSnapshot> snapshots, {
+    required String targetCurrency,
+  }) {
+    if (snapshots.isEmpty) return null;
+    if (snapshots.length == 1) return snapshots.single;
+
+    var cash = Decimal.zero;
+    var holdingsValue = Decimal.zero;
+    var netDeposits = Decimal.zero;
+    final holdings = <StockHoldingView>[];
+    for (final snapshot in snapshots) {
+      cash += snapshot.cash;
+      holdingsValue += snapshot.holdingsValue;
+      netDeposits += snapshot.netDeposits;
+      holdings.addAll(snapshot.holdings);
+    }
+    holdings.sort((a, b) {
+      final byChange = b.change.compareTo(a.change);
+      if (byChange != 0) return byChange;
+      final byPercent = b.percent.compareTo(a.percent);
+      if (byPercent != 0) return byPercent;
+      return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+    });
+
+    final active = snapshots
+        .where(
+          (s) => s.valueDates.isNotEmpty || s.valueByMonth.isNotEmpty,
+        )
+        .toList();
+    final daily =
+        active.isEmpty || active.every((s) => s.valueDates.isNotEmpty);
+    final history = <Map<String, dynamic>>[];
+    final valueByMonth = <String, Decimal>{};
+    final valueByDate = <String, Decimal>{};
+    final valueDates = <String>[];
+
+    if (daily) {
+      final dates = <String>{
+        for (final snapshot in active) ...snapshot.valueDates,
+      }.toList()..sort();
+      for (final date in dates) {
+        var value = Decimal.zero;
+        for (final snapshot in active) {
+          value += snapshot.valueAt(date);
+        }
+        valueByDate[date] = value;
+        valueDates.add(date);
+        valueByMonth[date.substring(0, 7)] = value;
+        final day = DateTime.parse(date);
+        history.add({
+          'date': date,
+          'label': day.day == 1 ? _monthLabel(day.month) : '',
+          'tooltipLabel': '${day.day} ${_monthLabel(day.month)}',
+          'value': value.toDouble(),
+          'isFuture': false,
+        });
+      }
+    } else {
+      final months = <String>{
+        for (final snapshot in active) ...snapshot.valueByMonth.keys,
+      }.toList()..sort();
+      for (final key in months) {
+        var value = Decimal.zero;
+        for (final snapshot in active) {
+          value += snapshot.valueByMonth[key] ?? Decimal.zero;
+        }
+        valueByMonth[key] = value;
+        final month = int.parse(key.substring(5, 7));
+        history.add({
+          'month': DateTime(int.parse(key.substring(0, 4)), month, 1),
+          'label': _monthLabel(month),
+          'tooltipLabel': _monthLabel(month),
+          'value': value.toDouble(),
+          'isFuture': false,
+        });
+      }
+    }
+
+    return StockSnapshot(
+      accountId: 'all',
+      currency: targetCurrency,
+      accountCurrency: targetCurrency,
+      cash: cash,
+      cashNative: cash,
+      holdingsValue: holdingsValue,
+      total: cash + holdingsValue,
+      netDeposits: netDeposits,
+      holdings: holdings,
+      history: history,
+      valueByMonth: valueByMonth,
+      valueByDate: valueByDate,
+      valueDates: valueDates,
+      hasQuotes: snapshots.any((s) => s.hasQuotes),
+    );
+  }
+
   Future<Decimal> _valueAtMonth({
     required String monthEnd,
     required Account account,

@@ -1292,26 +1292,29 @@ void setUserId(String userId) {
     return accounts;
   }
 
-  /// The single Stock Market account, if the user created one.
-  Future<Account?> getStockAccount() async {
+  /// Every Stock Market account, ordered by name (used for the stock view
+  /// tabs, the dashboard split and the transfer target list).
+  Future<List<Account>> getStockAccounts() async {
     final db = await database;
     final rows = await db.query(
-      "SELECT * FROM accounts WHERE user_id = ? AND type = 'stock' AND is_deleted = 0 LIMIT 1",
+      "SELECT * FROM accounts WHERE user_id = ? AND type = 'stock' AND is_deleted = 0 ORDER BY name",
       [_userId],
     );
-    if (rows.isEmpty) return null;
-    final r = rows.first;
-    return Account(
-      id: r['id'] as String?,
-      userId: r['user_id'] as String,
-      name: await _decryptValue(r['name']) ?? '',
-      type: 'stock',
-      color: r['color'] as String? ?? '#1976D2',
-      currency: r['currency'] as String? ?? 'EUR',
-      startingAmount: await _decryptAmount(r['starting_amount']),
-      createdAt: r['created_at'] as String?,
-      isDefault: (r['is_default'] as int? ?? 0) == 1,
-    );
+    final accounts = <Account>[];
+    for (final r in rows) {
+      accounts.add(Account(
+        id: r['id'] as String?,
+        userId: r['user_id'] as String,
+        name: await _decryptValue(r['name']) ?? '',
+        type: 'stock',
+        color: r['color'] as String? ?? '#1976D2',
+        currency: r['currency'] as String? ?? 'EUR',
+        startingAmount: await _decryptAmount(r['starting_amount']),
+        createdAt: r['created_at'] as String?,
+        isDefault: (r['is_default'] as int? ?? 0) == 1,
+      ));
+    }
+    return accounts;
   }
 
   Future<List<AccountWithBalance>> getAccountsWithBalances() async {
@@ -1367,7 +1370,6 @@ void setUserId(String userId) {
   Future<String?> addAccount(String name, String color, String type, String currency, {Decimal? startingAmount}) async {
     final db = await database;
     try {
-      if (type == 'stock' && await getStockAccount() != null) return null;
       final encryptedName = await _encrypt(name);
       final encryptedAmount = await _encrypt((startingAmount ?? Decimal.zero).toString());
       final id = _newId();

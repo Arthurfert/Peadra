@@ -148,7 +148,7 @@ void main() {
       );
       await service.refreshAll(['NASDAQ:AAPL'], force: true);
 
-      final account = (await db.getStockAccount())!;
+      final account = (await db.getStockAccounts()).single;
       final snapshot = await service.buildSnapshot(
         account: account,
         targetCurrency: 'EUR',
@@ -198,7 +198,7 @@ void main() {
         historyFetcher: _fakeHistory,
       );
       await service.refreshAll(['EURONEXT:TTE', 'NASDAQ:AAPL'], force: true);
-      final account = (await db.getStockAccount())!;
+      final account = (await db.getStockAccounts()).single;
       final snapshot = await service.buildSnapshot(
         account: account,
         targetCurrency: 'EUR',
@@ -257,7 +257,7 @@ void main() {
         expect(sale, isNotNull);
         expect(sale!.realizedGain, Decimal.fromInt(50));
 
-        final account = (await db.getStockAccount())!;
+        final account = (await db.getStockAccounts()).single;
         final snapshot = await service.buildSnapshot(
           account: account,
           targetCurrency: 'EUR',
@@ -330,7 +330,7 @@ void main() {
           client: _mockClient(),
           historyFetcher: _fakeHistory,
         );
-        final account = (await db.getStockAccount())!;
+        final account = (await db.getStockAccounts()).single;
         var snapshot = await service.buildSnapshot(
           account: account,
           targetCurrency: 'EUR',
@@ -384,7 +384,7 @@ void main() {
         historyFetcher: _fakeHistory,
       );
       await service.refreshAll(['NASDAQ:AAPL'], force: true);
-      final account = (await db.getStockAccount())!;
+      final account = (await db.getStockAccounts()).single;
       expect(
         (await service.buildSnapshot(
           account: account,
@@ -420,16 +420,117 @@ void main() {
       },
     );
 
-    test('only one active stock account can exist', () async {
+    test('several stock accounts can coexist', () async {
       final db = DatabaseManager.instance;
-      expect(
-        await db.addAccount('Broker', '#1976D2', 'stock', 'EUR'),
-        isNotNull,
+      final first = await db.addAccount('Broker', '#1976D2', 'stock', 'EUR');
+      final second = await db.addAccount('Bourse', '#4CAF50', 'stock', 'EUR');
+      expect(first, isNotNull);
+      expect(second, isNotNull);
+      final accounts = await db.getStockAccounts();
+      expect(accounts.map((a) => a.name), ['Bourse', 'Broker']);
+    });
+
+    test('stock lines stay linked to their own account', () async {
+      final db = DatabaseManager.instance;
+      final first = await db.addAccount('Broker', '#1976D2', 'stock', 'EUR');
+      final second = await db.addAccount('Bourse', '#4CAF50', 'stock', 'EUR');
+      await db.addStockLine(
+        accountId: first!,
+        ticker: 'NASDAQ:AAPL',
+        name: 'Apple Inc.',
+        quantity: 1,
+        buyPrice: Decimal.fromInt(100),
+        currency: 'EUR',
+        boughtAt: '2026-01-02',
+        buyCost: Decimal.fromInt(100),
       );
-      expect(
-        await db.addAccount('Broker 2', '#1976D2', 'stock', 'EUR'),
-        isNull,
+      await db.addStockLine(
+        accountId: second!,
+        ticker: 'EURONEXT:TTE',
+        name: 'TotalEnergies SE',
+        quantity: 2,
+        buyPrice: Decimal.fromInt(50),
+        currency: 'EUR',
+        boughtAt: '2026-01-03',
+        buyCost: Decimal.fromInt(100),
       );
+
+      final firstLines = await db.getStockLines(first);
+      expect(firstLines.single.ticker, 'NASDAQ:AAPL');
+      final secondLines = await db.getStockLines(second);
+      expect(secondLines.single.ticker, 'EURONEXT:TTE');
+    });
+
+    test('aggregate snapshot sums cash, holdings and history', () async {
+      final db = DatabaseManager.instance;
+      final first = await db.addAccount(
+        'Broker',
+        '#1976D2',
+        'stock',
+        'EUR',
+        startingAmount: Decimal.fromInt(1000),
+      );
+      final second = await db.addAccount(
+        'Bourse',
+        '#4CAF50',
+        'stock',
+        'EUR',
+        startingAmount: Decimal.fromInt(500),
+      );
+      await db.addStockLine(
+        accountId: first!,
+        ticker: 'NASDAQ:AAPL',
+        name: 'Apple Inc.',
+        quantity: 1,
+        buyPrice: Decimal.fromInt(100),
+        currency: 'EUR',
+        boughtAt: '2026-01-02',
+        buyCost: Decimal.fromInt(100),
+      );
+      await db.addStockLine(
+        accountId: second!,
+        ticker: 'EURONEXT:TTE',
+        name: 'TotalEnergies SE',
+        quantity: 1,
+        buyPrice: Decimal.fromInt(100),
+        currency: 'EUR',
+        boughtAt: '2026-01-02',
+        buyCost: Decimal.fromInt(100),
+      );
+
+      final service = StockService(
+        client: _mockClient(),
+        historyFetcher: _fakeHistory,
+      );
+      await service.refreshAll(
+        ['NASDAQ:AAPL', 'EURONEXT:TTE'],
+        force: true,
+      );
+      final accounts = await db.getStockAccounts();
+      final snapshots = <StockSnapshot>[];
+      for (final account in accounts) {
+        snapshots.add(
+          (await service.buildSnapshot(
+            account: account,
+            targetCurrency: 'EUR',
+          ))!,
+        );
+      }
+      final aggregate = service.aggregateSnapshots(
+        snapshots,
+        targetCurrency: 'EUR',
+      )!;
+
+      expect(aggregate.cash, Decimal.fromInt(1300));
+      expect(aggregate.holdings, hasLength(2));
+      final expectedHoldings = snapshots.fold<Decimal>(
+        Decimal.zero,
+        (sum, snapshot) => sum + snapshot.holdingsValue,
+      );
+      expect(aggregate.holdingsValue, expectedHoldings);
+      expect(aggregate.total, aggregate.cash + expectedHoldings);
+      expect(aggregate.netDeposits, Decimal.fromInt(1500));
+      expect(aggregate.history, isNotEmpty);
     });
 
     test(
@@ -514,7 +615,7 @@ void main() {
         expect(linked, hasLength(1));
         expect(linked.single.amount, Decimal.fromInt(1000));
 
-        expect(await db.getStockAccount(), isNull);
+        expect(await db.getStockAccounts(), isEmpty);
         expect(await db.getStockLines(stockId, includeSold: true), isEmpty);
         expect(await db.getStockSales(stockId), isEmpty);
       },

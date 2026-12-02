@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:peadra/core/providers/theme_provider.dart';
 import 'package:peadra/core/theme/peadra_colors.dart';
 import 'package:peadra/shared/widgets/changelog_modal.dart';
+import 'package:peadra/shared/widgets/peadra_modal.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -42,6 +43,7 @@ void main() {
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('2.7.1 - What\'s new'), findsOneWidget);
     expect(find.textContaining('Something.'), findsOneWidget);
+    expect(find.text('Understood'), findsOneWidget);
   });
 
   testWidgets('changelog modal renders in a bottom sheet on phones',
@@ -80,5 +82,8 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('2.7.1 - What\'s new'), findsOneWidget);
     expect(find.textContaining('Something.'), findsOneWidget);
+    expect(find.text('Understood'), findsOneWidget);
+    // The sheet is sized to its content, not to the sheet max height.
+    expect(tester.getSize(find.byType(PeadraModal)).height, lessThan(400));
   });
 }

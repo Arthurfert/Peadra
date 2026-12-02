@@ -4,8 +4,6 @@ import 'package:peadra/core/services/changelog_service.dart';
 const _changelog = '''
 # Changelog
 
-## 2.7.1
-
 <en-US>
 ### New
 - Stocks.
@@ -20,48 +18,32 @@ const _changelog = '''
 ### Novedades
 - Acciones.
 </es-ES>
-
-## 2.6.0
-
-<en-US>
-- Older release.
-</en-US>
 ''';
 
 void main() {
   group('ChangelogService.parseNotes', () {
-    test('returns the notes of the requested version and language', () {
-      expect(ChangelogService.parseNotes(_changelog, '2.7.1', 'fr'),
+    test('returns the notes of the requested language', () {
+      expect(ChangelogService.parseNotes(_changelog, 'fr'),
           '### Nouveautés\n- Actions.');
-      expect(ChangelogService.parseNotes(_changelog, '2.7.1', 'es'),
+      expect(ChangelogService.parseNotes(_changelog, 'es'),
           '### Novedades\n- Acciones.');
-      expect(ChangelogService.parseNotes(_changelog, '2.7.1', 'en'),
+      expect(ChangelogService.parseNotes(_changelog, 'en'),
           '### New\n- Stocks.');
-    });
-
-    test('accepts a v-prefixed version', () {
-      expect(ChangelogService.parseNotes(_changelog, 'v2.7.1', 'en'),
-          '### New\n- Stocks.');
-    });
-
-    test('does not leak content from other versions', () {
-      expect(ChangelogService.parseNotes(_changelog, '2.6.0', 'en'),
-          '- Older release.');
     });
 
     test('falls back to English for an unknown or missing language', () {
-      expect(ChangelogService.parseNotes(_changelog, '2.6.0', 'fr'),
-          '- Older release.');
-      expect(ChangelogService.parseNotes(_changelog, '2.7.1', 'de'),
+      expect(ChangelogService.parseNotes(_changelog, 'de'),
           '### New\n- Stocks.');
     });
 
-    test('returns null for a version missing from the changelog', () {
-      expect(ChangelogService.parseNotes(_changelog, '9.9.9', 'en'), isNull);
+    test('returns null when the requested and fallback blocks are missing',
+        () {
+      expect(ChangelogService.parseNotes('<fr-FR>- Actions.</fr-FR>', 'en'),
+          isNull);
     });
 
-    test('returns null for empty input', () {
-      expect(ChangelogService.parseNotes(_changelog, '', 'en'), isNull);
+    test('returns null for empty block content', () {
+      expect(ChangelogService.parseNotes('<en-US>  </en-US>', 'en'), isNull);
     });
   });
 }

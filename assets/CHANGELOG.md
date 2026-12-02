@@ -1,7 +1,5 @@
 # Changelog
 
-## 2.7.2
-
 <en-US>
 ### New
 - This. You can disable it in settings

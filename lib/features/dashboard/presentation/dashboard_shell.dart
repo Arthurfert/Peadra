@@ -164,8 +164,7 @@ class _DashboardShellState extends State<DashboardShell> {
     if (!mounted || lastSeen == null) return;
     if (!context.read<SettingsProvider>().showWhatsNew) return;
 
-    final notes = await ChangelogService()
-        .notesForVersion(current, Translator.language);
+    final notes = await ChangelogService().notes(Translator.language);
     if (notes == null || !mounted) return;
 
     final colors = PeadraTheme.getColors(context.read<ThemeProvider>().themeName);

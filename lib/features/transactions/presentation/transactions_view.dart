@@ -1416,6 +1416,11 @@ class _TransactionsViewState extends State<TransactionsView> {
               Expanded(
                 flex: isPhone ? 4 : 1,
                 child: TextField(
+                  // Flutter only auto-unfocuses on tap-outside on desktop;
+                  // mobile keeps the field (and keyboard) alive, so match the
+                  // desktop behavior explicitly.
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   onChanged: (v) {
                     _searchQuery = v;
                     _searchDebounce?.cancel();

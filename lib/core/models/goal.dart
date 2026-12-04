@@ -8,6 +8,9 @@ import 'package:decimal/decimal.dart';
 /// - [tag]: accumulate [targetAmount] of tagged transactions of
 ///   [transactionType] (`expense` = stay under a spending limit,
 ///   `income` = reach an income target).
+/// - [subAccount]: earmark [savedAmount] towards [targetAmount] inside
+///   [accountId] (e.g. "Japan trip" within Checking). Several sub-account
+///   goals can share one account; the amount is updated manually.
 ///
 /// Periods:
 /// - [monthly]: evaluated over the current calendar month
@@ -19,6 +22,7 @@ class BudgetGoal {
   static const String kindTotalAssets = 'total_assets';
   static const String kindAccount = 'account';
   static const String kindTag = 'tag';
+  static const String kindSubAccount = 'sub_account';
 
   static const String periodMonthly = 'monthly';
   static const String periodCustom = 'custom';
@@ -26,10 +30,12 @@ class BudgetGoal {
   final String? id;
   final String userId;
   final String kind;
+  final String? name;
   final String? accountId;
   final String? tagId;
   final String transactionType;
   final Decimal targetAmount;
+  final Decimal savedAmount;
   final String currency;
   final String period;
   final String? deadline;
@@ -40,19 +46,23 @@ class BudgetGoal {
     this.id,
     required this.userId,
     required this.kind,
+    this.name,
     this.accountId,
     this.tagId,
     this.transactionType = '',
     Decimal? targetAmount,
+    Decimal? savedAmount,
     this.currency = 'EUR',
     this.period = periodMonthly,
     this.deadline,
     this.startDate,
     this.createdAt,
-  }) : targetAmount = targetAmount ?? Decimal.zero;
+  }) : targetAmount = targetAmount ?? Decimal.zero,
+       savedAmount = savedAmount ?? Decimal.zero;
 
   bool get isTotalAssets => kind == kindTotalAssets;
   bool get isAccount => kind == kindAccount;
+  bool get isSubAccount => kind == kindSubAccount;
   bool get isMonthly => period == periodMonthly;
   bool get isCustom => period == periodCustom;
   bool get isExpenseGoal => kind == kindTag && transactionType == 'expense';

@@ -624,11 +624,13 @@ class DatabaseManager {
       CREATE TABLE goals (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
-        kind TEXT NOT NULL DEFAULT 'total_assets' CHECK(kind IN ('total_assets', 'account', 'tag')),
+        kind TEXT NOT NULL DEFAULT 'total_assets' CHECK(kind IN ('total_assets', 'account', 'tag', 'sub_account')),
+        name TEXT,
         account_id TEXT,
         tag_id TEXT,
         transaction_type TEXT NOT NULL DEFAULT '',
         target_amount REAL NOT NULL DEFAULT 0,
+        saved_amount REAL NOT NULL DEFAULT 0,
         currency TEXT DEFAULT 'EUR',
         period TEXT NOT NULL DEFAULT 'monthly' CHECK(period IN ('monthly', 'custom')),
         deadline DATE,
@@ -818,6 +820,44 @@ class DatabaseManager {
         'ALTER TABLE accounts ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0',
       );
     }
+    // v15 -> v16: sub-account goals. The kind CHECK has to be widened, which
+    // SQLite only allows through a table rebuild; CRDT metadata and
+    // tombstones are copied explicitly so sync stays intact.
+    if (oldVersion < 16) {
+      await db.execute('''
+        CREATE TABLE goals_v16 (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'total_assets' CHECK(kind IN ('total_assets', 'account', 'tag', 'sub_account')),
+          name TEXT,
+          account_id TEXT,
+          tag_id TEXT,
+          transaction_type TEXT NOT NULL DEFAULT '',
+          target_amount REAL NOT NULL DEFAULT 0,
+          saved_amount REAL NOT NULL DEFAULT 0,
+          currency TEXT DEFAULT 'EUR',
+          period TEXT NOT NULL DEFAULT 'monthly' CHECK(period IN ('monthly', 'custom')),
+          deadline DATE,
+          start_date DATE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(id),
+          FOREIGN KEY (account_id) REFERENCES accounts(id),
+          FOREIGN KEY (tag_id) REFERENCES tags(id)
+        )
+      ''');
+      await db.execute(
+        'INSERT INTO goals_v16 (id, user_id, kind, name, account_id, tag_id, '
+        'transaction_type, target_amount, saved_amount, currency, period, '
+        'deadline, start_date, created_at, is_deleted, hlc, node_id, modified) '
+        'SELECT id, user_id, kind, NULL, account_id, tag_id, '
+        'transaction_type, target_amount, 0, currency, period, '
+        'deadline, start_date, created_at, is_deleted, hlc, node_id, modified '
+        'FROM goals',
+      );
+      await db.execute('DROP TABLE goals');
+      await db.execute('ALTER TABLE goals_v16 RENAME TO goals');
+      await _createIndexes(db);
+    }
   }
 
   Future<void> _createIndexes(CrdtTableExecutor db) async {
@@ -1002,13 +1042,19 @@ class DatabaseManager {
         }
 
         final goalRows = await txn.query(
-          'SELECT id, target_amount FROM goals WHERE user_id = ? AND is_deleted = 0',
+          'SELECT id, name, target_amount, saved_amount FROM goals WHERE user_id = ? AND is_deleted = 0',
           [_userId],
         );
         for (final row in goalRows) {
+          final fields = <String, String>{};
+          final name = await reencrypt(row['name']);
           final amount = await reencrypt(row['target_amount']);
-          if (amount != null) {
-            await updateRow('goals', row['id'], {'target_amount': amount});
+          final saved = await reencrypt(row['saved_amount']);
+          if (name != null) fields['name'] = name;
+          if (amount != null) fields['target_amount'] = amount;
+          if (saved != null) fields['saved_amount'] = saved;
+          if (fields.isNotEmpty) {
+            await updateRow('goals', row['id'], fields);
           }
         }
 
@@ -1138,15 +1184,20 @@ class DatabaseManager {
 
   Future<void> _encryptGoals(SqliteCrdt db) async {
     final rows = await db.query(
-      'SELECT id, target_amount FROM goals WHERE user_id = ? AND is_deleted = 0',
+      'SELECT id, name, target_amount, saved_amount FROM goals WHERE user_id = ? AND is_deleted = 0',
       [_userId],
     );
     for (final row in rows) {
-      final amount = row['target_amount'] as dynamic;
-      final encryptedAmount = amount != null ? await _encrypt(amount.toString()) : null;
       await db.execute(
-        'UPDATE goals SET target_amount = ? WHERE id = ? AND user_id = ?',
-        [encryptedAmount, row['id'], _userId],
+        'UPDATE goals SET name = ?, target_amount = ?, saved_amount = ? '
+        'WHERE id = ? AND user_id = ?',
+        [
+          await _encrypt(row['name'] as String?),
+          await _encrypt(row['target_amount']?.toString()),
+          await _encrypt(row['saved_amount']?.toString()),
+          row['id'],
+          _userId,
+        ],
       );
     }
   }
@@ -4815,10 +4866,12 @@ void setUserId(String userId) {
         id: r['id'] as String?,
         userId: r['user_id'] as String,
         kind: r['kind'] as String? ?? BudgetGoal.kindTotalAssets,
+        name: await _decryptValue(r['name']),
         accountId: r['account_id'] as String?,
         tagId: r['tag_id'] as String?,
         transactionType: r['transaction_type'] as String? ?? '',
         targetAmount: await _decryptAmount(r['target_amount']),
+        savedAmount: await _decryptAmount(r['saved_amount']),
         currency: r['currency'] as String? ?? 'EUR',
         period: r['period'] as String? ?? BudgetGoal.periodMonthly,
         deadline: r['deadline'] as String?,
@@ -4831,10 +4884,12 @@ void setUserId(String userId) {
 
   Future<String?> createGoal({
     required String kind,
+    String? name,
     String? accountId,
     String? tagId,
     String transactionType = '',
     required Decimal targetAmount,
+    Decimal? savedAmount,
     String currency = 'EUR',
     String period = BudgetGoal.periodMonthly,
     String? deadline,
@@ -4850,16 +4905,18 @@ void setUserId(String userId) {
     final effectiveDeadline =
         period == BudgetGoal.periodCustom ? deadline : null;
     await db.execute(
-      'INSERT INTO goals (id, user_id, kind, account_id, tag_id, transaction_type, target_amount, currency, period, deadline, start_date) '
-      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)',
+      'INSERT INTO goals (id, user_id, kind, name, account_id, tag_id, transaction_type, target_amount, saved_amount, currency, period, deadline, start_date) '
+      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)',
       [
         id,
         _userId,
         kind,
+        await _encrypt(name),
         accountId,
         tagId,
         transactionType,
         await _encrypt(targetAmount.toString()),
+        await _encrypt((savedAmount ?? Decimal.zero).toString()),
         currency,
         period,
         effectiveDeadline,
@@ -4871,7 +4928,9 @@ void setUserId(String userId) {
 
   Future<bool> updateGoal(
     String goalId, {
+    String? name,
     Decimal? targetAmount,
+    Decimal? savedAmount,
     String? currency,
     String? period,
     String? deadline,
@@ -4885,9 +4944,14 @@ void setUserId(String userId) {
     );
     if (existing.isEmpty) return false;
     final updates = <String, dynamic>{};
+    if (name != null) updates['name'] = await _encrypt(name);
     if (targetAmount != null) {
       if (targetAmount <= Decimal.zero) return false;
       updates['target_amount'] = await _encrypt(targetAmount.toString());
+    }
+    if (savedAmount != null) {
+      if (savedAmount < Decimal.zero) return false;
+      updates['saved_amount'] = await _encrypt(savedAmount.toString());
     }
     if (currency != null) updates['currency'] = currency;
     if (period != null) updates['period'] = period;
@@ -4936,6 +5000,7 @@ void setUserId(String userId) {
   ///
   /// - total/account goals: point-in-time balance (all transactions with
   ///   `date <= today`).
+  /// - sub-account goals: the manually earmarked [BudgetGoal.savedAmount].
   /// - tag goals: sum of matching tagged transactions over the goal window
   ///   (current calendar month for monthly goals, `startDate..deadline/today`
   ///   for custom goals).
@@ -4956,6 +5021,7 @@ void setUserId(String userId) {
         targetCurrency: targetCurrency,
       );
     }
+    if (goal.isSubAccount) return goal.savedAmount;
     // Tag goal.
     final tagId = goal.tagId;
     if (tagId == null || tagId.isEmpty) return Decimal.zero;
@@ -5035,6 +5101,48 @@ void setUserId(String userId) {
     return balance * Decimal.parse((rate ?? 1.0).toString());
   }
 
+  /// Amount still available to earmark in [accountId], expressed in
+  /// [currency]: the account balance minus the saved amounts of its
+  /// sub-account goals (optionally excluding [excludeGoalId], used when
+  /// editing that goal). Never negative.
+  Future<Decimal> getSubAccountAvailable(
+    String accountId, {
+    String currency = 'EUR',
+    String? excludeGoalId,
+  }) async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final balance = await _getAccountBalanceAsOf(
+      accountId,
+      today,
+      targetCurrency: currency,
+    );
+    final db = await database;
+    final rows = await db.query(
+      'SELECT id, saved_amount, currency FROM goals '
+      'WHERE account_id = ? AND kind = ? AND user_id = ? AND is_deleted = 0'
+      '${excludeGoalId != null ? ' AND id <> ?' : ''}',
+      [
+        accountId,
+        BudgetGoal.kindSubAccount,
+        _userId,
+        ?excludeGoalId,
+      ],
+    );    Decimal allocated = Decimal.zero;
+    for (final row in rows) {
+      final saved = await _decryptAmount(row['saved_amount']);
+      if (saved == Decimal.zero) continue;
+      final goalCurrency = (row['currency'] as String?) ?? 'EUR';
+      if (goalCurrency == currency) {
+        allocated += saved;
+      } else {
+        final rate = await getExchangeRate(goalCurrency, currency);
+        allocated += saved * Decimal.parse((rate ?? 1.0).toString());
+      }
+    }
+    final available = balance - allocated;
+    return available > Decimal.zero ? available : Decimal.zero;
+  }
+
   /// Net upcoming (strictly future-dated) value of [goal] in the goal's
   /// currency, bounded by the goal's effective deadline (end of the month
   /// for monthly goals). Returns zero once the deadline has passed.
@@ -5049,6 +5157,8 @@ void setUserId(String userId) {
         DateTime.now().toIso8601String().substring(0, 10);
     final end = goal.effectiveDeadline(today);
     if (end.compareTo(today) <= 0) return Decimal.zero;
+    // Sub-account goals are manual earmarks: no transactions feed them.
+    if (goal.isSubAccount) return Decimal.zero;
     final targetCurrency =
         goal.currency.isNotEmpty ? goal.currency : 'EUR';
     final db = await database;

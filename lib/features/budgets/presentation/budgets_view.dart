@@ -26,10 +26,20 @@ class BudgetsView extends StatefulWidget {
   State<BudgetsView> createState() => _BudgetsViewState();
 }
 
+class _GoalShare {
+  final BudgetGoal goal;
+  final Decimal amount;
+
+  _GoalShare(this.goal, this.amount);
+}
+
 class _GoalEntry {
   final BudgetGoal goal;
   final Decimal current;
   final Decimal upcoming;
+  // For account goals: earmarked shares of the account's sub-account goals,
+  // expressed in the account goal's currency.
+  List<_GoalShare> shares = const [];
   // Display strings precomputed at load time so per-card builds don't
   // re-run formatAmount/formatDate on every build.
   final String currentStr;
@@ -152,6 +162,37 @@ class _BudgetsViewState extends State<BudgetsView> {
       upcomings[id] = valued[i][1];
     }
 
+    final entries = [
+      for (final g in goals)
+        if (g.id != null)
+          _GoalEntry(
+            g,
+            currents[g.id!] ?? Decimal.zero,
+            upcomings[g.id!] ?? Decimal.zero,
+          ),
+    ];
+    // Attach each sub-account goal's earmark to its parent account goal, so
+    // the account bar can show the allocated shares.
+    final subEntries =
+        entries.where((e) => e.goal.isSubAccount).toList();
+    for (final entry in entries) {
+      if (!entry.goal.isAccount) continue;
+      final shares = <_GoalShare>[];
+      for (final sub in subEntries) {
+        if (sub.goal.accountId != entry.goal.accountId) continue;
+        var amount = sub.current;
+        if (sub.goal.currency != entry.goal.currency) {
+          final rate = await _db.getExchangeRate(
+            sub.goal.currency,
+            entry.goal.currency,
+          );
+          amount = amount * Decimal.parse((rate ?? 1.0).toString());
+        }
+        if (amount > Decimal.zero) shares.add(_GoalShare(sub.goal, amount));
+      }
+      entry.shares = shares;
+    }
+
     if (mounted) {
       setState(() {
         _accountsById = {
@@ -162,15 +203,7 @@ class _BudgetsViewState extends State<BudgetsView> {
           for (final t in tags)
             if (t.id != null) t.id!: t,
         };
-        _entries = [
-          for (final g in goals)
-            if (g.id != null)
-              _GoalEntry(
-                g,
-                currents[g.id!] ?? Decimal.zero,
-                upcomings[g.id!] ?? Decimal.zero,
-              ),
-        ];
+        _entries = entries;
         _today = DateTime.now().toIso8601String().substring(0, 10);
         _loading = false;
       });
@@ -179,6 +212,7 @@ class _BudgetsViewState extends State<BudgetsView> {
 
   Color _goalColor(BudgetGoal goal, PeadraColors colors) {
     if (goal.isTotalAssets) return colors.accent;
+    if (goal.isSubAccount) return _subGoalColor(goal);
     if (goal.isAccount) {
       final acct = goal.accountId == null
           ? null
@@ -191,12 +225,30 @@ class _BudgetsViewState extends State<BudgetsView> {
     return PeadraTheme.hexToColor(tag.color);
   }
 
+  /// Stable palette color per sub-account goal, so several earmarks in one
+  /// account stay visually distinct (including on the parent's bar).
+  Color _subGoalColor(BudgetGoal goal) {
+    final seed = goal.id ?? goal.name ?? '';
+    var hash = 0;
+    for (final unit in seed.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7fffffff;
+    }
+    final palette = PeadraTheme.presetColors;
+    return PeadraTheme.hexToColor(palette[hash % palette.length]);
+  }
+
   String _goalTitle(BudgetGoal goal) {
     if (goal.isTotalAssets) return Translator.t('budget_type_total');
-    if (goal.isAccount) {
+    if (goal.isAccount || goal.isSubAccount) {
       final acct = goal.accountId == null
           ? null
           : _accountsById[goal.accountId];
+      if (goal.isSubAccount) {
+        final name = (goal.name == null || goal.name!.isEmpty)
+            ? Translator.t('budget_deleted_item')
+            : goal.name!;
+        return acct == null ? name : '$name · ${acct.name}';
+      }
       return acct?.name ?? Translator.t('budget_deleted_item');
     }
     final tag = goal.tagId == null ? null : _tagsById[goal.tagId];
@@ -205,6 +257,15 @@ class _BudgetsViewState extends State<BudgetsView> {
         ? Translator.t('trans_expense')
         : Translator.t('trans_income');
     return '$tagName · $suffix';
+  }
+
+  Future<void> _adjustSaved(_GoalEntry entry, {required bool withdraw}) async {
+    final changed = await showGoalAdjustDialog(
+      context,
+      entry.goal,
+      withdraw: withdraw,
+    );
+    if (changed == true) _loadData();
   }
 
   Future<void> _openGoalDialog({BudgetGoal? existing}) async {
@@ -414,8 +475,21 @@ class _BudgetsViewState extends State<BudgetsView> {
       }
     }
 
-    // Outdated custom goals expose their actions directly below the card.
+    // Outdated custom goals expose their actions directly below the card;
+    // sub-account goals always expose their fund actions.
     final showOverdueActions = goal.isCustom && isOverdue;
+    final showActions = showOverdueActions || goal.isSubAccount;
+
+    // Account goals also show how much of their progress is earmarked by
+    // each sub-account goal.
+    final barShares = <_GoalBarShare>[
+      if (goal.isAccount && target > Decimal.zero)
+        for (final share in entry.shares)
+          _GoalBarShare(
+            color: _goalColor(share.goal, colors),
+            ratio: (share.amount / target).toDouble(),
+          ),
+    ];
 
     return Card(
       color: colors.surface,
@@ -530,6 +604,7 @@ class _BudgetsViewState extends State<BudgetsView> {
                         color: barColor,
                         current: displayRatio * t,
                         upcoming: upcomingRatio * t,
+                        shares: barShares,
                       ),
                     ),
                   ),
@@ -562,70 +637,103 @@ class _BudgetsViewState extends State<BudgetsView> {
               ],
             ),
           ),
-          if (showOverdueActions) _buildOverdueActions(entry, colors, goal),
+          if (showActions) _buildGoalActions(entry, colors, goal,
+              showOverdue: showOverdueActions),
         ],
       ),
     );
   }
 
-  /// Surface-colored footer attached to an outdated custom goal card, so the
-  /// actions clearly belong to that goal.
-  Widget _buildOverdueActions(
+  /// Surface-colored footer attached to a goal card: fund actions for
+  /// sub-account goals, clean-up actions for outdated custom goals.
+  Widget _buildGoalActions(
     _GoalEntry entry,
     PeadraColors colors,
-    BudgetGoal goal,
-  ) {
+    BudgetGoal goal, {
+    required bool showOverdue,
+  }) {
     return Container(
       decoration: BoxDecoration(
         color: colors.surface,
         border: Border(top: BorderSide(color: colors.borderColor)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Row(
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
         children: [
-          Expanded(
-            child: TextButton.icon(
+          if (goal.isSubAccount) ...[
+            _footerAction(
+              icon: Icons.add,
+              label: Translator.t('budget_add_funds'),
+              color: colors.text,
+              onPressed: () => _adjustSaved(entry, withdraw: false),
+            ),
+            _footerAction(
+              icon: Icons.remove,
+              label: Translator.t('budget_withdraw_funds'),
+              color: colors.text,
+              onPressed: () => _adjustSaved(entry, withdraw: true),
+            ),
+          ],
+          if (showOverdue) ...[
+            _footerAction(
+              icon: Icons.delete_outline,
+              label: Translator.t('btn_delete'),
+              color: colors.deleteColor,
               onPressed: () => _confirmDelete(entry),
-              icon: Icon(
-                Icons.delete_outline,
-                size: 18,
-                color: colors.deleteColor,
-              ),
-              label: Text(
-                Translator.t('btn_delete'),
-                style: TextStyle(color: colors.deleteColor),
-              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextButton.icon(
+            _footerAction(
+              icon: Icons.edit_outlined,
+              label: Translator.t('btn_edit'),
+              color: colors.text,
               onPressed: () => _openGoalDialog(existing: goal),
-              icon: Icon(Icons.edit_outlined, size: 18, color: colors.text),
-              label: Text(
-                Translator.t('btn_edit'),
-                style: TextStyle(color: colors.text),
-              ),
             ),
-          ),
+          ],
         ],
       ),
     );
   }
+
+  Widget _footerAction({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onPressed,
+  }) {
+    return TextButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18, color: color),
+      label: Text(label, style: TextStyle(color: color)),
+    );
+  }
+}
+
+/// One sub-account earmark to outline on an account goal's bar.
+class _GoalBarShare {
+  final Color color;
+  final double ratio;
+
+  const _GoalBarShare({required this.color, required this.ratio});
 }
 
 /// Progress bar with a solid segment for the current value and an outlined
 /// segment projecting upcoming (future) transactions. The projection
 /// continues the solid bar and is clamped to the track: it never overflows.
+///
+/// Account goals can also outline the shares earmarked by their sub-account
+/// goals, each in that goal's color.
 class _GoalBarPainter extends CustomPainter {
   final Color color;
   final double current;
   final double upcoming;
+  final List<_GoalBarShare> shares;
 
   const _GoalBarPainter({
     required this.color,
     required this.current,
     required this.upcoming,
+    this.shares = const [],
   });
 
   @override
@@ -644,6 +752,13 @@ class _GoalBarPainter extends CustomPainter {
         RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, solidW, h), radius),
         Paint()..color = color,
       );
+    }
+
+    if (shares.isNotEmpty && solidW > 0) {
+      canvas.save();
+      canvas.clipRRect(track);
+      _paintShares(canvas, size, solidW);
+      canvas.restore();
     }
 
     final projectionEnd = w * min(1.0, solidRatio + max(0.0, upcoming));
@@ -682,7 +797,27 @@ class _GoalBarPainter extends CustomPainter {
     }
   }
 
+  /// Fills each earmarked share over the full bar height in its goal color,
+  /// so the allocation stands out clearly against the account's fill.
+  void _paintShares(Canvas canvas, Size size, double solidW) {
+    var x = 0.0;
+    for (final share in shares) {
+      final end = min(solidW, x + size.width * share.ratio);
+      if (end - x >= 1) {
+        canvas.drawRect(
+          Rect.fromLTWH(x, 0, end - x, size.height),
+          Paint()..color = share.color,
+        );
+      }
+      x = end;
+      if (x >= solidW) break;
+    }
+  }
+
   @override
   bool shouldRepaint(covariant _GoalBarPainter old) =>
-      old.color != color || old.current != current || old.upcoming != upcoming;
+      old.color != color ||
+      old.current != current ||
+      old.upcoming != upcoming ||
+      old.shares != shares;
 }

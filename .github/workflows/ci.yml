@@ -229,32 +229,32 @@ jobs:
         run: echo "tag=v$(grep 'version:' pubspec.yaml | head -1 | awk '{print $2}')" >> "$GITHUB_OUTPUT"
 
       - name: Download Linux artifact
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: peadra-linux-deb
           path: artifacts/linux
 
       - name: Download Windows artifact
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: peadra-windows-msix
           path: artifacts/windows
 
       - name: Download certificate
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: peadra-certificate
           path: artifacts/windows
         continue-on-error: true
 
       - name: Download Android APK artifact
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: peadra-android-apk
           path: artifacts/android
 
       - name: Download Android AAB artifact
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: peadra-android-aab
           path: artifacts/android
@@ -263,7 +263,7 @@ jobs:
         run: find artifacts -type f
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: ${{ steps.version.outputs.tag }}

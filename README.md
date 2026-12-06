@@ -28,7 +28,7 @@ Track your assets, from the daily expense to the stock market shares, and keep f
 
 **Portfolio & Visual Insights**
 * Track your net worth, asset distribution, and financial progress over time.
-* Start budgeting by setting savings and spending goals.
+* Start budgeting by setting savings and spending goals (total assets, per-account, per-tag income/expense, or sub-account earmarks such as a trip), with monthly or custom-deadline tracking, progress bars, and an outlined projection of upcoming transactions.
 * Interactive bar charts, pie charts, and line graphs to decode your spending habits.
 * Dynamic categories: easily rename, merge, and organize your categories.
 * Keep track with your stock market shares.

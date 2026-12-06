@@ -19,6 +19,8 @@ Future<String> _createTemplate({
   String? endDate,
   String description = 'Recurring test',
   String transactionType = 'expense',
+  String? accountId,
+  String? destAccountId,
 }) async {
   final id = await _db.addRecurringTransaction(
     description: description,
@@ -27,6 +29,8 @@ Future<String> _createTemplate({
     frequency: frequency,
     startDate: startDate,
     endDate: endDate,
+    accountId: accountId,
+    destAccountId: destAccountId,
   );
   return id!;
 }
@@ -112,24 +116,27 @@ void main() {
       expect(rec.active, isTrue);
     });
 
-    test('rejects unsupported transaction types via CHECK constraint', () async {
+    test('accepts transfer templates', () async {
       final crdt = await _db.database;
-      expect(
-        () => crdt.execute(
-          'INSERT INTO recurring_transactions (id, user_id, amount, transaction_type, frequency, start_date, next_due_date) '
-          'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
-          [
-            'tmpl-bad',
-            _db.userId,
-            100,
-            'transfer',
-            'monthly',
-            '2025-01-01',
-            '2025-01-01',
-          ],
-        ),
-        throwsA(anything),
+      await crdt.execute(
+        'INSERT INTO recurring_transactions (id, user_id, amount, transaction_type, frequency, start_date, next_due_date) '
+        'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+        [
+          'tmpl-transfer',
+          _db.userId,
+          100,
+          'transfer',
+          'monthly',
+          '2025-01-01',
+          '2025-01-01',
+        ],
       );
+      final row = (await crdt.query(
+        'SELECT transaction_type, dest_account_id FROM recurring_transactions WHERE id = ?',
+        ['tmpl-transfer'],
+      )).single;
+      expect(row['transaction_type'], 'transfer');
+      expect(row['dest_account_id'], isNull);
     });
 
     test('updates a template and marks it inactive', () async {
@@ -358,6 +365,111 @@ void main() {
       final generated = txns.where((t) => t.recurringId == id).toList();
       expect(generated, hasLength(1));
       expect(generated.single.recurringFrequency, 'weekly');
+    });
+  });
+
+  group('Recurring transfers', () {
+    test('generates both legs once per occurrence', () async {
+      final src = (await _db.addAccount(
+        'Checking',
+        '#4CAF50',
+        'checking',
+        'EUR',
+      ))!;
+      final dst = (await _db.addAccount(
+        'Savings',
+        '#2196F3',
+        'savings',
+        'EUR',
+      ))!;
+      final start = _dateOnly(DateTime.now());
+      final id = await _createTemplate(
+        amount: 50,
+        frequency: 'monthly',
+        startDate: start,
+        transactionType: 'transfer',
+        accountId: src,
+        destAccountId: dst,
+      );
+
+      await _db.generateDueRecurring();
+      var txns = (await _db.getTransactions())
+          .where((t) => t.recurringId == id)
+          .toList();
+      expect(txns, hasLength(2));
+      expect(txns.map((t) => t.transactionType).toSet(), {'expense', 'income'});
+      expect(txns.map((t) => t.accountId).toSet(), {src, dst});
+      expect(txns.every((t) => t.date == start), isTrue);
+      expect(txns.map((t) => t.amount).toSet(), {Decimal.fromInt(50)});
+
+      // A second run must not duplicate either leg.
+      await _db.generateDueRecurring();
+      txns = (await _db.getTransactions())
+          .where((t) => t.recurringId == id)
+          .toList();
+      expect(txns, hasLength(2));
+    });
+
+    test('keeps both legs when deleting one occurrence', () async {
+      final src = (await _db.addAccount(
+        'Checking',
+        '#4CAF50',
+        'checking',
+        'EUR',
+      ))!;
+      final dst = (await _db.addAccount(
+        'Savings',
+        '#2196F3',
+        'savings',
+        'EUR',
+      ))!;
+      final start = _dateOnly(DateTime.now());
+      final id = await _createTemplate(
+        amount: 50,
+        frequency: 'monthly',
+        startDate: start,
+        transactionType: 'transfer',
+        accountId: src,
+        destAccountId: dst,
+      );
+      await _db.generateDueRecurring();
+
+      await _db.deleteRecurringOccurrence(id, start);
+      await _db.markRecurringOccurrenceDeleted(id, start);
+      await _db.generateDueRecurring();
+
+      expect(
+        (await _db.getTransactions()).where((t) => t.recurringId == id),
+        isEmpty,
+      );
+    });
+
+    test('exposes destination account details on the template', () async {
+      final src = (await _db.addAccount(
+        'Checking',
+        '#4CAF50',
+        'checking',
+        'EUR',
+      ))!;
+      final dst = (await _db.addAccount(
+        'Savings',
+        '#2196F3',
+        'savings',
+        'EUR',
+      ))!;
+      final id = await _createTemplate(
+        frequency: 'monthly',
+        startDate: _dateOnly(DateTime.now()),
+        transactionType: 'transfer',
+        accountId: src,
+        destAccountId: dst,
+      );
+
+      final rec = await _db.getRecurringTransaction(id);
+      expect(rec, isNotNull);
+      expect(rec!.transactionType, 'transfer');
+      expect(rec.accountName, 'Checking');
+      expect(rec.destAccountName, 'Savings');
     });
   });
 }

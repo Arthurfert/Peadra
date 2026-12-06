@@ -2,30 +2,27 @@
 
 <en-US>
 ### New
-- This. You can disable it in settings
-- You can now transform a stock account into another account type, *after selling your positions*.
-- You can have multiple stocks accounts now
+- You can now create custom goals in the budget view, linked to an account (e.g., trip to Japan)
+- You can now create recurring transfers ! Works exactly like the other recurring transactions.
 
 ### Fixes
-- Dashboard: stocks colors in assets distribution pie chart being random
+- Transaction view: the search bar now loose focus when you click somewhere else
 </en-US>
 
 <fr-FR>
 ### Nouveautés
-- Ceci. Vous pouvez le désactiver dans les paramètres
-- Vous pouvez désormais transformer un compte boursier en un autre type de compte, *après avoir fermé toutes vos positions*.
-- Vous pouvez avoir plusieurs comptes boursier
+- Vous pouvez désormais créer des objectifs personnalisés dans la vue Budget, associés à un compte (ex: voyage au Japon)
+- Vous pouvez dorénavant créer des transferts réguliers ! Ils fonctionnent de la même manière que les autres transactions régulières.
 
 ### Correctifs
-- Le camembert de distribution des actifs pouvait afficher des couleurs aléatoires pour les actions.
+- Vue transaction : la barre de recherche perd maintenant le focus lorsque vous cliquez autre part
 </fr-FR>
 
 <es-ES>
 ### Novedades
-- Esto. Puedes desactivarlo en los ajustes
-- Ahora puedes convertir una cuenta de acciones en otro tipo de cuenta, *tras vender tus posiciones*.
-- Ahora puedes tener varias cuentas de acciones
+- Ahora puedes crear objetivos personalizados en la vista de presupuesto, vinculados a una cuenta (p. ej.: viaje a Japón)
+- ¡A partir de ahora puedes crear transferencias periódicas! Funcionan igual que el resto de transacciones periódicas.
 
 ### Correcciones
-- El gráfico circular de distribución de activos podía mostrar colores aleatorios para las acciones.
+- Vista de transacciones: ahora la barra de búsqueda pierde el foco cuando haces clic en cualquier otro sitio.
 </es-ES>

@@ -332,4 +332,120 @@ void main() {
     expect(goal.isOverdue(today()), isFalse);
     expect(await db.getGoalCurrentValue(goal), Decimal.fromInt(100));
   });
+
+  test('sub-account goal tracks a manual earmarked amount', () async {
+    final db = DatabaseManager.instance;
+    final acctId = await db.addAccount(
+      'Checking',
+      '#4CAF50',
+      'checking',
+      'EUR',
+      startingAmount: Decimal.fromInt(1000),
+    );
+
+    final id = await db.createGoal(
+      kind: BudgetGoal.kindSubAccount,
+      name: 'Japan trip',
+      accountId: acctId,
+      targetAmount: Decimal.fromInt(3000),
+      savedAmount: Decimal.fromInt(500),
+      period: BudgetGoal.periodCustom,
+      startDate: today(),
+      deadline: '2030-01-01',
+    );
+    var goal = (await db.getGoals()).singleWhere((g) => g.id == id);
+    expect(goal.isSubAccount, isTrue);
+    expect(goal.name, 'Japan trip');
+    expect(goal.savedAmount, Decimal.fromInt(500));
+    expect(await db.getGoalCurrentValue(goal), Decimal.fromInt(500));
+    // Manual earmarks have no upcoming transactions.
+    expect(await db.getGoalUpcomingValue(goal), Decimal.zero);
+
+    expect(await db.updateGoal(id!, savedAmount: Decimal.fromInt(900)), isTrue);
+    goal = (await db.getGoals()).singleWhere((g) => g.id == id);
+    expect(goal.savedAmount, Decimal.fromInt(900));
+    expect(await db.getGoalCurrentValue(goal), Decimal.fromInt(900));
+
+    // Negative saved amounts are rejected and leave the value unchanged.
+    expect(await db.updateGoal(id, savedAmount: Decimal.fromInt(-1)), isFalse);
+    goal = (await db.getGoals()).singleWhere((g) => g.id == id);
+    expect(goal.savedAmount, Decimal.fromInt(900));
+
+    // Several sub-account goals can share one account.
+    await db.createGoal(
+      kind: BudgetGoal.kindSubAccount,
+      name: 'Laptop',
+      accountId: acctId,
+      targetAmount: Decimal.fromInt(1200),
+      period: BudgetGoal.periodCustom,
+      deadline: '2030-06-01',
+    );
+    final subGoals = (await db.getGoals())
+        .where((g) => g.isSubAccount && g.accountId == acctId);
+    expect(subGoals, hasLength(2));
+    final laptop = (await db.getGoals())
+        .singleWhere((g) => g.name == 'Laptop');
+    expect(laptop.savedAmount, Decimal.zero);
+  });
+
+  test('available sub-account allocation is capped by the account balance',
+      () async {
+    final db = DatabaseManager.instance;
+    final acctId = (await db.addAccount(
+      'Checking',
+      '#4CAF50',
+      'checking',
+      'EUR',
+      startingAmount: Decimal.fromInt(1000),
+    ))!;
+    final japanId = (await db.createGoal(
+      kind: BudgetGoal.kindSubAccount,
+      name: 'Japan',
+      accountId: acctId,
+      targetAmount: Decimal.fromInt(2000),
+      savedAmount: Decimal.fromInt(300),
+      period: BudgetGoal.periodCustom,
+      deadline: '2030-01-01',
+    ))!;
+    final laptopId = (await db.createGoal(
+      kind: BudgetGoal.kindSubAccount,
+      name: 'Laptop',
+      accountId: acctId,
+      targetAmount: Decimal.fromInt(1500),
+      savedAmount: Decimal.fromInt(200),
+      period: BudgetGoal.periodCustom,
+      deadline: '2030-01-01',
+    ))!;
+
+    // 1000 balance - (300 + 200) earmarked.
+    expect(await db.getSubAccountAvailable(acctId), Decimal.fromInt(500));
+    await db.addTransaction(
+      date: today(),
+      description: 'Rent',
+      amount: Decimal.fromInt(100),
+      transactionType: 'expense',
+      accountId: acctId,
+    );
+    expect(await db.getSubAccountAvailable(acctId), Decimal.fromInt(400));
+
+    // Editing a goal ignores its own current earmark.
+    expect(
+      await db.getSubAccountAvailable(acctId, excludeGoalId: japanId),
+      Decimal.fromInt(700),
+    );
+    expect(
+      await db.getSubAccountAvailable(acctId, excludeGoalId: laptopId),
+      Decimal.fromInt(600),
+    );
+
+    // Never negative, even when the account is overdrawn.
+    await db.addTransaction(
+      date: today(),
+      description: 'Big bill',
+      amount: Decimal.fromInt(5000),
+      transactionType: 'expense',
+      accountId: acctId,
+    );
+    expect(await db.getSubAccountAvailable(acctId), Decimal.zero);
+  });
 }

@@ -13,6 +13,7 @@ import '../../../shared/widgets/peadra_modal.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../core/services/currency_service.dart';
 import '../../../core/responsive/responsive_layout.dart';
+import '../../../core/utils/transfer_texts.dart';
 
 enum _RecurringSort { nextDue, tag, amount, name }
 
@@ -104,10 +105,12 @@ class _RecurringViewState extends State<RecurringView> {
   Future<void> _showRecurringModal(
       RecurringTransactionWithDetails editRecurring) async {
     final accounts = await _db.getAllAccounts();
+    final stocks = await _db.getStockAccounts();
     if (!mounted) return;
 
     final modal = TransactionModal(
       accounts: accounts,
+      transferAccounts: [...accounts, ...stocks],
       onSave: (data) => _handleSave(data, editRecurring: editRecurring),
       editRecurring: editRecurring,
       transactionType: editRecurring.transactionType,
@@ -135,7 +138,10 @@ class _RecurringViewState extends State<RecurringView> {
       startDate: data['start_date'],
       endDate: data['end_date'],
       clearEndDate: data['end_date'] == null,
-      accountId: data['category_id'],
+      accountId:
+          data['source_id'] as String? ?? data['category_id'] as String?,
+      destAccountId:
+          data['transaction_type'] == 'transfer' ? data['dest_id'] as String? : null,
       tagId: data['tag_id'],
       clearTag: data['tag_id'] == null,
       notes: data['notes'],
@@ -347,13 +353,34 @@ class _RecurringViewState extends State<RecurringView> {
   Widget _buildTile(RecurringTransactionWithDetails rec, PeadraColors colors,
       String defaultCurrency) {
     final isIncome = rec.transactionType == 'income';
-    final bgColor = isIncome ? colors.incomeBg : colors.expenseBg;
-    final iconColor = isIncome ? colors.incomeIcon : colors.expenseIcon;
-    final sign = isIncome ? '+' : '-';
+    final isTransfer = rec.transactionType == 'transfer';
+    final bgColor = isIncome
+        ? colors.incomeBg
+        : isTransfer
+        ? colors.transferBg
+        : colors.expenseBg;
+    final iconColor = isIncome
+        ? colors.incomeIcon
+        : isTransfer
+        ? colors.transferIcon
+        : colors.expenseIcon;
+    final sign = isIncome
+        ? '+'
+        : isTransfer
+        ? ''
+        : '-';
     final displayCurrency =
         (rec.accountCurrency != null && rec.accountCurrency!.isNotEmpty)
             ? rec.accountCurrency!
             : (rec.currency.isNotEmpty ? rec.currency : defaultCurrency);
+    final title = isTransfer
+        ? transferTitle(
+            source: rec.accountName,
+            dest: rec.destAccountName,
+            template: Translator.t('trans_transfer_from_to'),
+            fallback: rec.descriptionName ?? '-',
+          )
+        : rec.descriptionName ?? '-';
 
     return Card(
       color: colors.surface,
@@ -368,13 +395,17 @@ class _RecurringViewState extends State<RecurringView> {
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(
-            isIncome ? Icons.arrow_outward : Icons.south_east,
+            isIncome
+                ? Icons.arrow_outward
+                : isTransfer
+                ? Icons.swap_horiz
+                : Icons.south_east,
             color: iconColor,
             size: 20,
           ),
         ),
         title: Text(
-          rec.descriptionName ?? '-',
+          title,
           style: TextStyle(
             color: colors.text,
             fontWeight: FontWeight.w500,
@@ -440,7 +471,11 @@ class _RecurringViewState extends State<RecurringView> {
                 Text(
                   '$sign${CurrencyService.formatAmount(rec.amount, displayCurrency)}',
                   style: TextStyle(
-                    color: isIncome ? colors.success : colors.error,
+                    color: isIncome
+                        ? colors.success
+                        : isTransfer
+                        ? colors.transferColor
+                        : colors.error,
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
                   ),

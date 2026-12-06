@@ -113,6 +113,31 @@ void main() {
       );
       expect(await upgraded.query('SELECT * FROM stock_lines'), hasLength(1));
 
+      // v17: recurring templates can be transfers with a destination account.
+      await upgraded.execute(
+        'INSERT INTO recurring_transactions (id, user_id, account_id, '
+        'dest_account_id, amount, transaction_type, frequency, start_date, '
+        'next_due_date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)',
+        [
+          'r1',
+          'u1',
+          'a1',
+          'a3',
+          10.0,
+          'transfer',
+          'monthly',
+          '2025-01-01',
+          '2025-01-01',
+        ],
+      );
+      expect(
+        (await upgraded.query(
+          'SELECT transaction_type, dest_account_id FROM recurring_transactions WHERE id = ?',
+          ['r1'],
+        )).single,
+        {'transaction_type': 'transfer', 'dest_account_id': 'a3'},
+      );
+
       final versionDb = await databaseFactoryFfi.openDatabase(
         path,
         options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
@@ -170,6 +195,78 @@ void main() {
       expect(await upgraded.query('SELECT * FROM transactions'), hasLength(1));
     },
   );
+
+  test('v12 -> v16 migration preserves goals and accepts sub-account goals',
+      () async {
+    final dir = await Directory.systemTemp.createTemp('peadra_goals_v12');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = p.join(dir.path, 'peadra.db');
+
+    final before = await SqliteCrdt.open(
+      path,
+      version: 12,
+      onCreate: (db, version) => _createSchema(db, 12),
+    );
+    await before.execute(
+      'INSERT INTO users (id, username, password_hash) VALUES (?1, ?2, ?3)',
+      ['u1', 'Arthur', 'hash'],
+    );
+    await before.execute(
+      'INSERT INTO accounts (id, user_id, name, type, color, currency, '
+      'starting_amount) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+      ['a1', 'u1', 'Checking', 'checking', '#4CAF50', 'EUR', 100.0],
+    );
+    await before.execute(
+      'INSERT INTO goals (id, user_id, kind, account_id, target_amount, '
+      'currency, period) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+      ['g1', 'u1', 'account', 'a1', 500.0, 'EUR', 'monthly'],
+    );
+    await before.close();
+
+    final upgraded = await SqliteCrdt.open(
+      path,
+      version: dbVersion,
+      onUpgrade: DatabaseManager.instance.upgradeForTest,
+    );
+    addTearDown(upgraded.close);
+
+    // Existing goals and their CRDT columns survive the table rebuild.
+    final kept = await upgraded.query(
+      'SELECT kind, name, saved_amount, hlc FROM goals WHERE id = ?',
+      ['g1'],
+    );
+    expect(kept, hasLength(1));
+    expect(kept.single['kind'], 'account');
+    expect(kept.single['name'], isNull);
+    expect(kept.single['saved_amount'], 0);
+    expect(kept.single['hlc'], isNotNull);
+
+    // The widened CHECK accepts sub-account goals; new columns are writable.
+    await upgraded.execute(
+      'INSERT INTO goals (id, user_id, kind, name, account_id, target_amount, '
+      'saved_amount, currency, period, deadline) '
+      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)',
+      [
+        'g2',
+        'u1',
+        'sub_account',
+        'Japan',
+        'a1',
+        3000.0,
+        500.0,
+        'EUR',
+        'custom',
+        '2030-01-01',
+      ],
+    );
+    final sub = await upgraded.query(
+      'SELECT kind, name, saved_amount FROM goals WHERE id = ?',
+      ['g2'],
+    );
+    expect(sub.single['kind'], 'sub_account');
+    expect(sub.single['name'], 'Japan');
+    expect(sub.single['saved_amount'], 500.0);
+  });
 }
 
 Future<void> _createSchema(CrdtTableExecutor db, int version) async {

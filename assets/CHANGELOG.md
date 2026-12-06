@@ -3,7 +3,7 @@
 <en-US>
 ### New
 - You can now create custom goals in the budget view, linked to an account (e.g., trip to Japan)
-- You can now create recurring transfers ! Works exactly like the other reccuring transactions.
+- You can now create recurring transfers ! Works exactly like the other recurring transactions.
 
 ### Fixes
 - Transaction view: the search bar now loose focus when you click somewhere else

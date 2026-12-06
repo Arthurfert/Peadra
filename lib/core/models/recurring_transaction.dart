@@ -4,6 +4,7 @@ class RecurringTransaction {
   final String? id;
   final String userId;
   final String? accountId;
+  final String? destAccountId;
   final String? descriptionId;
   final String? tagId;
   final Decimal amount;
@@ -25,6 +26,7 @@ class RecurringTransaction {
     this.id,
     required this.userId,
     this.accountId,
+    this.destAccountId,
     this.descriptionId,
     this.tagId,
     required this.amount,
@@ -48,6 +50,9 @@ class RecurringTransactionWithDetails extends RecurringTransaction {
   final String? accountName;
   final String? accountColor;
   final String? accountCurrency;
+  final String? destAccountName;
+  final String? destAccountColor;
+  final String? destAccountCurrency;
   final String? descriptionName;
   final String? tagName;
   final String? tagColor;
@@ -57,6 +62,7 @@ class RecurringTransactionWithDetails extends RecurringTransaction {
     required super.id,
     required super.userId,
     super.accountId,
+    super.destAccountId,
     super.descriptionId,
     super.tagId,
     required super.amount,
@@ -76,6 +82,9 @@ class RecurringTransactionWithDetails extends RecurringTransaction {
     this.accountName,
     this.accountColor,
     this.accountCurrency,
+    this.destAccountName,
+    this.destAccountColor,
+    this.destAccountCurrency,
     this.descriptionName,
     this.tagName,
     this.tagColor,

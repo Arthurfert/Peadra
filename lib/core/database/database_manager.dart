@@ -586,10 +586,11 @@ class DatabaseManager {
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         account_id TEXT,
+        dest_account_id TEXT,
         description_id TEXT,
         tag_id TEXT,
         amount REAL NOT NULL,
-        transaction_type TEXT NOT NULL CHECK(transaction_type IN ('income', 'expense')),
+        transaction_type TEXT NOT NULL CHECK(transaction_type IN ('income', 'expense', 'transfer')),
         currency TEXT DEFAULT 'EUR',
         notes TEXT,
         frequency TEXT NOT NULL CHECK(frequency IN ('daily', 'weekly', 'monthly', 'yearly')),
@@ -604,6 +605,7 @@ class DatabaseManager {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id),
         FOREIGN KEY (account_id) REFERENCES accounts(id),
+        FOREIGN KEY (dest_account_id) REFERENCES accounts(id),
         FOREIGN KEY (description_id) REFERENCES descriptions(id),
         FOREIGN KEY (tag_id) REFERENCES tags(id)
       )
@@ -856,6 +858,57 @@ class DatabaseManager {
       );
       await db.execute('DROP TABLE goals');
       await db.execute('ALTER TABLE goals_v16 RENAME TO goals');
+      await _createIndexes(db);
+    }
+    // v16 -> v17: recurring transfers. A template now references both accounts
+    // and may carry the `transfer` type. Widening the CHECK requires a table
+    // rebuild; CRDT metadata and tombstones are copied explicitly.
+    if (oldVersion < 17) {
+      await db.execute('''
+        CREATE TABLE recurring_transactions_v17 (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          account_id TEXT,
+          dest_account_id TEXT,
+          description_id TEXT,
+          tag_id TEXT,
+          amount REAL NOT NULL,
+          transaction_type TEXT NOT NULL CHECK(transaction_type IN ('income', 'expense', 'transfer')),
+          currency TEXT DEFAULT 'EUR',
+          notes TEXT,
+          frequency TEXT NOT NULL CHECK(frequency IN ('daily', 'weekly', 'monthly', 'yearly')),
+          interval INTEGER DEFAULT 1,
+          day_of_week INTEGER,
+          day_of_month INTEGER,
+          start_date DATE NOT NULL,
+          end_date DATE,
+          next_due_date DATE NOT NULL,
+          active INTEGER DEFAULT 1,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (user_id) REFERENCES users(id),
+          FOREIGN KEY (account_id) REFERENCES accounts(id),
+          FOREIGN KEY (dest_account_id) REFERENCES accounts(id),
+          FOREIGN KEY (description_id) REFERENCES descriptions(id),
+          FOREIGN KEY (tag_id) REFERENCES tags(id)
+        )
+      ''');
+      await db.execute(
+        'INSERT INTO recurring_transactions_v17 (id, user_id, account_id, '
+        'description_id, tag_id, amount, transaction_type, currency, notes, '
+        'frequency, interval, day_of_week, day_of_month, start_date, end_date, '
+        'next_due_date, active, created_at, updated_at, is_deleted, hlc, '
+        'node_id, modified) '
+        'SELECT id, user_id, account_id, description_id, tag_id, amount, '
+        'transaction_type, currency, notes, frequency, interval, day_of_week, '
+        'day_of_month, start_date, end_date, next_due_date, active, created_at, '
+        'updated_at, is_deleted, hlc, node_id, modified '
+        'FROM recurring_transactions',
+      );
+      await db.execute('DROP TABLE recurring_transactions');
+      await db.execute(
+        'ALTER TABLE recurring_transactions_v17 RENAME TO recurring_transactions',
+      );
       await _createIndexes(db);
     }
   }
@@ -1645,8 +1698,9 @@ void setUserId(String userId) {
 
     if (deleteTransactions) {
       final recIds = await db.query(
-        'SELECT id FROM recurring_transactions WHERE account_id = ? AND user_id = ? AND is_deleted = 0',
-        [accountId, _userId],
+        'SELECT id FROM recurring_transactions WHERE user_id = ? AND is_deleted = 0 '
+        'AND (account_id = ? OR dest_account_id = ?)',
+        [_userId, accountId, accountId],
       );
       await db.execute(
         'DELETE FROM transactions WHERE account_id = ? AND user_id = ?',
@@ -1662,6 +1716,10 @@ void setUserId(String userId) {
       );
       await db.execute(
         'UPDATE recurring_transactions SET account_id = NULL WHERE account_id = ? AND user_id = ?',
+        [accountId, _userId],
+      );
+      await db.execute(
+        'UPDATE recurring_transactions SET dest_account_id = NULL WHERE dest_account_id = ? AND user_id = ?',
         [accountId, _userId],
       );
     }
@@ -2854,6 +2912,7 @@ void setUserId(String userId) {
     required String frequency,
     required String startDate,
     String? accountId,
+    String? destAccountId,
     String? tagId,
     String? notes,
     String? currency,
@@ -2878,12 +2937,13 @@ void setUserId(String userId) {
 
     final id = _newId();
     await db.execute(
-      'INSERT INTO recurring_transactions (id, user_id, account_id, description_id, tag_id, amount, transaction_type, currency, notes, frequency, interval, day_of_week, day_of_month, start_date, end_date, next_due_date, active) '
-      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)',
+      'INSERT INTO recurring_transactions (id, user_id, account_id, dest_account_id, description_id, tag_id, amount, transaction_type, currency, notes, frequency, interval, day_of_week, day_of_month, start_date, end_date, next_due_date, active) '
+      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)',
       [
         id,
         _userId,
         accountId,
+        destAccountId,
         descId,
         tagId,
         await _encrypt(amount.toString()),
@@ -2912,6 +2972,7 @@ void setUserId(String userId) {
     String? endDate,
     bool clearEndDate = false,
     String? accountId,
+    String? destAccountId,
     String? tagId,
     bool clearTag = false,
     String? notes,
@@ -2935,6 +2996,11 @@ void setUserId(String userId) {
     if (notes != null) updates['notes'] = await _encrypt(notes);
     if (currency != null) updates['currency'] = currency;
     if (accountId != null) updates['account_id'] = accountId;
+    if (destAccountId != null) updates['dest_account_id'] = destAccountId;
+    // Leaving transfer mode must not keep a stale destination account.
+    if (transactionType != null && transactionType != 'transfer') {
+      updates['dest_account_id'] = null;
+    }
     if (tagId != null) updates['tag_id'] = tagId;
     if (clearTag) updates['tag_id'] = null;
     if (endDate != null) updates['end_date'] = endDate;
@@ -2961,6 +3027,7 @@ void setUserId(String userId) {
       final effective = RecurringTransaction(
         userId: rec.userId,
         accountId: rec.accountId,
+        destAccountId: rec.destAccountId,
         descriptionId: rec.descriptionId,
         tagId: rec.tagId,
         amount: rec.amount,
@@ -3070,6 +3137,28 @@ void setUserId(String userId) {
     );
   }
 
+  /// Deletes every leg of a recurring occurrence (a transfer is two rows).
+  /// Call together with [markRecurringOccurrenceDeleted] to stop regeneration.
+  Future<void> deleteRecurringOccurrence(
+      String recurringId, String date) async {
+    final db = await database;
+    await db.execute(
+      'DELETE FROM transactions WHERE recurring_id = ? AND date = ? AND user_id = ?',
+      [recurringId, date, _userId],
+    );
+  }
+
+  /// Re-links a recreated transaction to its recurring template (editing one
+  /// occurrence of a transfer deletes and rebuilds both legs).
+  Future<void> setTransactionRecurringId(
+      String transactionId, String recurringId) async {
+    final db = await database;
+    await db.execute(
+      'UPDATE transactions SET recurring_id = ? WHERE id = ? AND user_id = ?',
+      [recurringId, transactionId, _userId],
+    );
+  }
+
   /// Deletes pre-generated future transactions for [recurringId] that fall
   /// beyond [today] (i.e. occurrences generated by the look-ahead window that
   /// are no longer valid after a template is deleted, deactivated or rescheduled).
@@ -3087,6 +3176,7 @@ void setUserId(String userId) {
       id: row['id'] as String?,
       userId: row['user_id'] as String,
       accountId: row['account_id'] as String?,
+      destAccountId: row['dest_account_id'] as String?,
       descriptionId: row['description_id'] as String?,
       tagId: row['tag_id'] as String?,
       amount: Account.parseDecimal(row['amount']),
@@ -3111,11 +3201,15 @@ void setUserId(String userId) {
     final db = await database;
     final rows = await db.query('''
       SELECT r.*, a.name as account_name, a.color as account_color,
-             a.currency as account_currency, d.name as description_name,
+             a.currency as account_currency,
+             da.name as dest_account_name, da.color as dest_account_color,
+             da.currency as dest_account_currency,
+             d.name as description_name,
              tg.name as tag_name, tg.color as tag_color,
-             (SELECT COUNT(*) FROM transactions t WHERE t.recurring_id = r.id AND t.is_deleted = 0) as generated_count
+             (SELECT COUNT(DISTINCT t.date) FROM transactions t WHERE t.recurring_id = r.id AND t.is_deleted = 0) as generated_count
       FROM recurring_transactions r
       LEFT JOIN accounts a ON r.account_id = a.id AND a.is_deleted = 0
+      LEFT JOIN accounts da ON r.dest_account_id = da.id AND da.is_deleted = 0
       LEFT JOIN descriptions d ON r.description_id = d.id AND d.is_deleted = 0
       LEFT JOIN tags tg ON r.tag_id = tg.id AND tg.is_deleted = 0
       WHERE r.id = ? AND r.user_id = ? AND r.is_deleted = 0
@@ -3126,6 +3220,7 @@ void setUserId(String userId) {
       id: r['id'] as String?,
       userId: r['user_id'] as String,
       accountId: r['account_id'] as String?,
+      destAccountId: r['dest_account_id'] as String?,
       descriptionId: r['description_id'] as String?,
       tagId: r['tag_id'] as String?,
       amount: await _decryptAmount(r['amount']),
@@ -3145,6 +3240,9 @@ void setUserId(String userId) {
       accountName: await _decryptValue(r['account_name']),
       accountColor: r['account_color'] as String?,
       accountCurrency: r['account_currency'] as String?,
+      destAccountName: await _decryptValue(r['dest_account_name']),
+      destAccountColor: r['dest_account_color'] as String?,
+      destAccountCurrency: r['dest_account_currency'] as String?,
       descriptionName: await _decryptValue(r['description_name']),
       tagName: r['tag_name'] as String?,
       tagColor: r['tag_color'] as String?,
@@ -3156,11 +3254,15 @@ void setUserId(String userId) {
     final db = await database;
     final rows = await db.query('''
       SELECT r.*, a.name as account_name, a.color as account_color,
-             a.currency as account_currency, d.name as description_name,
+             a.currency as account_currency,
+             da.name as dest_account_name, da.color as dest_account_color,
+             da.currency as dest_account_currency,
+             d.name as description_name,
              tg.name as tag_name, tg.color as tag_color,
-             (SELECT COUNT(*) FROM transactions t WHERE t.recurring_id = r.id AND t.is_deleted = 0) as generated_count
+             (SELECT COUNT(DISTINCT t.date) FROM transactions t WHERE t.recurring_id = r.id AND t.is_deleted = 0) as generated_count
       FROM recurring_transactions r
       LEFT JOIN accounts a ON r.account_id = a.id AND a.is_deleted = 0
+      LEFT JOIN accounts da ON r.dest_account_id = da.id AND da.is_deleted = 0
       LEFT JOIN descriptions d ON r.description_id = d.id AND d.is_deleted = 0
       LEFT JOIN tags tg ON r.tag_id = tg.id AND tg.is_deleted = 0
       WHERE r.user_id = ? AND r.is_deleted = 0
@@ -3173,6 +3275,7 @@ void setUserId(String userId) {
         id: r['id'] as String?,
         userId: r['user_id'] as String,
         accountId: r['account_id'] as String?,
+        destAccountId: r['dest_account_id'] as String?,
         descriptionId: r['description_id'] as String?,
         tagId: r['tag_id'] as String?,
         amount: await _decryptAmount(r['amount']),
@@ -3192,6 +3295,9 @@ void setUserId(String userId) {
         accountName: await _decryptValue(r['account_name']),
         accountColor: r['account_color'] as String?,
         accountCurrency: r['account_currency'] as String?,
+        destAccountName: await _decryptValue(r['dest_account_name']),
+        destAccountColor: r['dest_account_color'] as String?,
+        destAccountCurrency: r['dest_account_currency'] as String?,
         descriptionName: await _decryptValue(r['description_name']),
         tagName: r['tag_name'] as String?,
         tagColor: r['tag_color'] as String?,
@@ -3210,12 +3316,14 @@ void setUserId(String userId) {
     final db = await database;
 
     // Deduplicate any previously duplicated recurring occurrences.
-    // Keeps the row with the smallest id for each (recurring_id, date) pair.
+    // Keeps the row with the smallest id for each
+    // (recurring_id, date, transaction_type) group so a transfer's two legs
+    // (expense + income) both survive.
     await db.execute('''
       DELETE FROM transactions WHERE id NOT IN (
         SELECT MIN(id) FROM transactions
         WHERE recurring_id IS NOT NULL AND user_id = ? AND is_deleted = 0
-        GROUP BY recurring_id, date
+        GROUP BY recurring_id, date, transaction_type
       ) AND recurring_id IS NOT NULL AND user_id = ? AND is_deleted = 0
     ''', [_userId, _userId]);
 
@@ -3229,6 +3337,7 @@ void setUserId(String userId) {
         id: base.id,
         userId: base.userId,
         accountId: base.accountId,
+        destAccountId: base.destAccountId,
         descriptionId: base.descriptionId,
         tagId: base.tagId,
         amount: await _decryptAmount(row['amount']),
@@ -3248,30 +3357,38 @@ void setUserId(String userId) {
     }
   }
 
+  /// Dates whose transfer pair is complete, i.e. both an expense source leg
+  /// and an income destination leg exist. A half-deleted pair must be
+  /// regenerated rather than treated as done.
+  static Set<String> _completeTransferDates(
+    List<Map<String, Object?>> rows,
+  ) {
+    final typesByDate = <String, Set<String>>{};
+    for (final r in rows) {
+      (typesByDate[r['date'] as String] ??= <String>{}).add(
+        r['transaction_type'] as String,
+      );
+    }
+    return {
+      for (final entry in typesByDate.entries)
+        if (entry.value.contains('expense') && entry.value.contains('income'))
+          entry.key,
+    };
+  }
+
   Future<void> _generateForTemplate(
       SqliteCrdt db, RecurringTransaction rec) async {
     final id = rec.id;
     if (id == null) return;
+    final isTransfer = rec.transactionType == 'transfer';
 
     final existingRows = await db.query(
-      'SELECT id, date, amount FROM transactions WHERE recurring_id = ? AND user_id = ? AND is_deleted = 0',
+      'SELECT id, date, amount, transaction_type FROM transactions WHERE recurring_id = ? AND user_id = ? AND is_deleted = 0',
       [id, _userId],
     );
-    final existingDates = existingRows.map((r) => r['date'] as String).toSet();
-
-    // Repair occurrences whose amount was written while the encryption key was
-    // unavailable (the null-key generation bug stored an unencrypted 0). Only
-    // rewrite when the stored value is a plaintext zero that does not decrypt,
-    // so legitimately edited occurrences are left untouched.
-    final correctAmount = await _encrypt(rec.amount.toString());
-    for (final existing in existingRows) {
-      if (await _isUnencryptedZeroAmount(existing['amount'])) {
-        await db.execute(
-          'UPDATE transactions SET amount = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?',
-          [correctAmount, existing['id'], _userId],
-        );
-      }
-    }
+    final existingDates = isTransfer
+        ? _completeTransferDates(existingRows)
+        : existingRows.map((r) => r['date'] as String).toSet();
 
     final exceptionRows = await db.query(
       'SELECT date FROM recurring_exceptions WHERE recurring_id = ? AND is_deleted = 0',
@@ -3290,33 +3407,115 @@ void setUserId(String userId) {
     // Re-query existing dates right before inserting to close the race window
     // caused by concurrent calls to generateDueRecurring().
     final freshRows = await db.query(
-      'SELECT date FROM transactions WHERE recurring_id = ? AND user_id = ? AND is_deleted = 0',
+      'SELECT date, transaction_type FROM transactions WHERE recurring_id = ? AND user_id = ? AND is_deleted = 0',
       [id, _userId],
     );
-    final freshDates = freshRows.map((r) => r['date'] as String).toSet();
+    final freshDates = isTransfer
+        ? _completeTransferDates(freshRows)
+        : freshRows.map((r) => r['date'] as String).toSet();
+    final freshTypesByDate = <String, Set<String>>{};
+    if (isTransfer) {
+      for (final r in freshRows) {
+        (freshTypesByDate[r['date'] as String] ??= <String>{}).add(
+          r['transaction_type'] as String,
+        );
+      }
+    }
+
+    // A transfer leg is described by its counterpart's live account name, so
+    // both accounts must still exist. A deleted account leaves the template
+    // dormant instead of generating an unmergeable orphan leg.
+    String? srcDescId;
+    String? destDescId;
+    String? srcName;
+    String? destName;
+    String srcCurrency = rec.currency;
+    String destCurrency = rec.currency;
+    Decimal destAmount = rec.amount;
+    if (isTransfer) {
+      final srcId = rec.accountId;
+      final destId = rec.destAccountId;
+      if (srcId == null || destId == null) return;
+      srcName = await _getAccountName(srcId);
+      destName = await _getAccountName(destId);
+      if (srcName == null || destName == null) return;
+      srcCurrency = await getAccountCurrency(srcId) ?? rec.currency;
+      destCurrency = await getAccountCurrency(destId) ?? rec.currency;
+      if (srcCurrency != destCurrency) {
+        final rate = await getExchangeRate(srcCurrency, destCurrency);
+        if (rate != null) {
+          destAmount = rec.amount * Decimal.parse(rate.toString());
+        }
+      }
+      srcDescId = await getOrCreateDescription('Transfer to $destName');
+      destDescId = await getOrCreateDescription('Transfer from $srcName');
+    }
+
+    // Repair occurrences whose amount was written while the encryption key was
+    // unavailable (the null-key generation bug stored an unencrypted 0). Only
+    // rewrite when the stored value is a plaintext zero that does not decrypt,
+    // so legitimately edited occurrences are left untouched.
+    final correctAmount = await _encrypt(rec.amount.toString());
+    final correctDestAmount = await _encrypt(destAmount.toString());
+    for (final existing in existingRows) {
+      if (await _isUnencryptedZeroAmount(existing['amount'])) {
+        final fixedAmount = isTransfer &&
+                existing['transaction_type'] == 'income'
+            ? correctDestAmount
+            : correctAmount;
+        await db.execute(
+          'UPDATE transactions SET amount = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?',
+          [fixedAmount, existing['id'], _userId],
+        );
+      }
+    }
 
     for (final dateStr in plan.dueDates) {
       if (freshDates.contains(dateStr)) continue;
-      final nowIso = DateTime.now().toIso8601String();
-      await db.execute(
-        'INSERT INTO transactions (id, user_id, account_id, description_id, tag_id, date, amount, transaction_type, currency, notes, recurring_id, created_at, updated_at) '
-        'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)',
-        [
-          _newId(),
-          rec.userId,
-          rec.accountId,
-          rec.descriptionId,
-          rec.tagId,
+      if (isTransfer) {
+        final types = freshTypesByDate[dateStr] ?? const <String>{};
+        if (!types.contains('expense')) {
+          await _insertRecurringOccurrence(
+            db,
+            rec,
+            dateStr,
+            accountId: rec.accountId,
+            descriptionId: srcDescId,
+            tagId: null,
+            transactionType: 'expense',
+            amount: rec.amount,
+            currency: srcCurrency,
+            notes: 'Transfer to $destName',
+          );
+        }
+        if (!types.contains('income')) {
+          await _insertRecurringOccurrence(
+            db,
+            rec,
+            dateStr,
+            accountId: rec.destAccountId,
+            descriptionId: destDescId,
+            tagId: null,
+            transactionType: 'income',
+            amount: destAmount,
+            currency: destCurrency,
+            notes: 'Transfer from $srcName',
+          );
+        }
+      } else {
+        await _insertRecurringOccurrence(
+          db,
+          rec,
           dateStr,
-          await _encrypt(rec.amount.toString()),
-          rec.transactionType,
-          rec.currency,
-          await _encrypt(rec.notes),
-          id,
-          nowIso,
-          nowIso,
-        ],
-      );
+          accountId: rec.accountId,
+          descriptionId: rec.descriptionId,
+          tagId: rec.tagId,
+          transactionType: rec.transactionType,
+          amount: rec.amount,
+          currency: rec.currency,
+          notes: rec.notes,
+        );
+      }
     }
 
     if (plan.ended) {
@@ -3330,6 +3529,40 @@ void setUserId(String userId) {
         [plan.nextDueDate, id],
       );
     }
+  }
+
+  Future<void> _insertRecurringOccurrence(
+    SqliteCrdt db,
+    RecurringTransaction rec,
+    String date, {
+    required String? accountId,
+    required String? descriptionId,
+    required String? tagId,
+    required String transactionType,
+    required Decimal amount,
+    required String currency,
+    required String? notes,
+  }) async {
+    final nowIso = DateTime.now().toIso8601String();
+    await db.execute(
+      'INSERT INTO transactions (id, user_id, account_id, description_id, tag_id, date, amount, transaction_type, currency, notes, recurring_id, created_at, updated_at) '
+      'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)',
+      [
+        _newId(),
+        rec.userId,
+        accountId,
+        descriptionId,
+        tagId,
+        date,
+        await _encrypt(amount.toString()),
+        transactionType,
+        currency,
+        await _encrypt(notes),
+        rec.id,
+        nowIso,
+        nowIso,
+      ],
+    );
   }
 
   /// True when [raw] is the null-key generation corruption: a plaintext zero

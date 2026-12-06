@@ -545,7 +545,9 @@ class _TransactionsViewState extends State<TransactionsView> {
         startDate: data['start_date'],
         endDate: data['end_date'],
         clearEndDate: data['end_date'] == null,
-        accountId: data['category_id'],
+        accountId:
+            data['source_id'] as String? ?? data['category_id'] as String?,
+        destAccountId: isTransfer ? data['dest_id'] as String? : null,
         tagId: tagId,
         clearTag: tagId == null,
         notes: data['notes'],
@@ -595,7 +597,7 @@ class _TransactionsViewState extends State<TransactionsView> {
           accountId: srcId,
           notes: 'Transfer to $destName',
         );
-        await _db.addTransaction(
+        final newDestId = await _db.addTransaction(
           date: date,
           amount: destAmount,
           description: 'Transfer from $srcName',
@@ -604,6 +606,17 @@ class _TransactionsViewState extends State<TransactionsView> {
           accountId: destId,
           notes: 'Transfer from $srcName',
         );
+        // Editing one occurrence of a recurring transfer must keep both legs
+        // linked so generation does not recreate the date as a duplicate.
+        final recurringId = editTxn.recurringId ?? editPairedTxn?.recurringId;
+        if (recurringId != null) {
+          if (newSrcId != null) {
+            await _db.setTransactionRecurringId(newSrcId, recurringId);
+          }
+          if (newDestId != null) {
+            await _db.setTransactionRecurringId(newDestId, recurringId);
+          }
+        }
         // The pair is recreated from scratch; carry the pin to the new
         // source leg so it doesn't silently disappear on edit.
         if (newSrcId != null &&
@@ -643,7 +656,9 @@ class _TransactionsViewState extends State<TransactionsView> {
         dayOfMonth: data['day_of_month'],
         startDate: data['start_date'],
         endDate: data['end_date'],
-        accountId: data['category_id'],
+        accountId:
+            data['source_id'] as String? ?? data['category_id'] as String?,
+        destAccountId: isTransfer ? data['dest_id'] as String? : null,
         tagId: tagId,
         notes: data['notes'],
       );
@@ -773,7 +788,7 @@ class _TransactionsViewState extends State<TransactionsView> {
           deleteOccurrences: true,
         );
       } else {
-        await _db.deleteTransaction(txn.id!);
+        await _db.deleteRecurringOccurrence(txn.recurringId!, txn.date);
         await _db.markRecurringOccurrenceDeleted(txn.recurringId!, txn.date);
       }
       if (mounted) {

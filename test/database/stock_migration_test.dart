@@ -113,6 +113,31 @@ void main() {
       );
       expect(await upgraded.query('SELECT * FROM stock_lines'), hasLength(1));
 
+      // v17: recurring templates can be transfers with a destination account.
+      await upgraded.execute(
+        'INSERT INTO recurring_transactions (id, user_id, account_id, '
+        'dest_account_id, amount, transaction_type, frequency, start_date, '
+        'next_due_date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)',
+        [
+          'r1',
+          'u1',
+          'a1',
+          'a3',
+          10.0,
+          'transfer',
+          'monthly',
+          '2025-01-01',
+          '2025-01-01',
+        ],
+      );
+      expect(
+        (await upgraded.query(
+          'SELECT transaction_type, dest_account_id FROM recurring_transactions WHERE id = ?',
+          ['r1'],
+        )).single,
+        {'transaction_type': 'transfer', 'dest_account_id': 'a3'},
+      );
+
       final versionDb = await databaseFactoryFfi.openDatabase(
         path,
         options: OpenDatabaseOptions(readOnly: true, singleInstance: false),

@@ -90,8 +90,7 @@ class _TransactionModalState extends State<TransactionModal> {
   bool get _isTransfer => _transactionType == 'transfer';
 
   bool get _showRecurringSection =>
-      widget.editRecurring != null ||
-      (widget.editTransaction == null && !_isTransfer);
+      widget.editRecurring != null || widget.editTransaction == null;
 
   @override
   void initState() {
@@ -110,6 +109,8 @@ class _TransactionModalState extends State<TransactionModal> {
       _amountController.text = rec.amount.toString();
       _notesController.text = rec.notes ?? '';
       _selectedAccountId = rec.accountId;
+      _sourceAccountId = rec.accountId;
+      _destAccountId = rec.destAccountId;
       _selectedCurrency = rec.currency.isNotEmpty ? rec.currency : 'EUR';
       _frequency = rec.frequency;
       _interval = rec.interval;
@@ -528,7 +529,6 @@ class _TransactionModalState extends State<TransactionModal> {
   }
 
   Widget _buildTypeSelector(PeadraColors colors, {bool enabled = true}) {
-    final transferEnabled = enabled && widget.editRecurring == null;
     return Row(
       children: [
         _buildTypeChip(
@@ -552,7 +552,7 @@ class _TransactionModalState extends State<TransactionModal> {
           Translator.t('trans_transfer'),
           colors.transferIcon,
           colors,
-          enabled: transferEnabled,
+          enabled: enabled,
         ),
       ],
     );
@@ -571,9 +571,6 @@ class _TransactionModalState extends State<TransactionModal> {
         onTap: enabled
             ? () => setState(() {
                 _transactionType = type;
-                if (type == 'transfer') {
-                  _isRecurring = false;
-                }
               })
             : null,
         child: Container(

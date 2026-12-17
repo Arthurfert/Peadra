@@ -268,6 +268,10 @@ class _LoginViewState extends State<LoginView> {
     await langProvider.loadFromSettings(_db);
     await settingsProvider.loadFromSettings(_db);
 
+    // First login: create the default accounts now that the user's language is
+    // settled, so they are named in that language.
+    await _db.ensureDefaultAccounts();
+
     await _db.setAppSetting('last_username', username);
     await _db.setAppSetting('last_language', langProvider.language);
 

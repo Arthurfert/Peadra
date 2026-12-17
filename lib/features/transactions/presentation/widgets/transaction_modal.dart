@@ -15,7 +15,7 @@ import '../../../../core/theme/peadra_colors.dart';
 import '../../../../core/services/currency_service.dart';
 import '../../../../core/responsive/responsive_layout.dart';
 import '../../../../shared/widgets/peadra_modal.dart';
-import '../../../../shared/widgets/comma_to_dot_formatter.dart';
+import '../../../../core/utils/amount_input.dart';
 
 typedef OnTransactionSaved = void Function(Map<String, dynamic> data);
 
@@ -225,7 +225,7 @@ class _TransactionModalState extends State<TransactionModal> {
 
   Decimal? _computeConvertedAmount(double? rate) {
     if (rate == null) return null;
-    final amount = Decimal.tryParse(_amountController.text);
+    final amount = parseAmountInput(_amountController.text);
     if (amount != null && amount > Decimal.zero) {
       return amount * Decimal.parse(rate.toString());
     }
@@ -344,7 +344,7 @@ class _TransactionModalState extends State<TransactionModal> {
     if (_transactionType != 'transfer' && _descController.text.trim().isEmpty) {
       return false;
     }
-    final amount = Decimal.tryParse(_amountController.text);
+    final amount = parseAmountInput(_amountController.text);
     if (amount == null || amount <= Decimal.zero) return false;
     if (_transactionType == 'transfer' && _sourceAccountId == _destAccountId) {
       return false;
@@ -362,7 +362,7 @@ class _TransactionModalState extends State<TransactionModal> {
   void _save() {
     if (!_validate()) return;
 
-    final amount = Decimal.tryParse(_amountController.text) ?? Decimal.zero;
+    final amount = parseAmountInput(_amountController.text) ?? Decimal.zero;
     final data = <String, dynamic>{
       'date': _dateController.text,
       'description': _descController.text.trim(),
@@ -776,7 +776,7 @@ class _TransactionModalState extends State<TransactionModal> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${CurrencyService.formatAmount(Decimal.tryParse(_amountController.text) ?? Decimal.zero, _getSourceCurrency())} = ${CurrencyService.formatAmount(_convertedAmount!, _getDestCurrency())}',
+                        '${CurrencyService.formatAmount(parseAmountInput(_amountController.text) ?? Decimal.zero, _getSourceCurrency())} = ${CurrencyService.formatAmount(_convertedAmount!, _getDestCurrency())}',
                         style: TextStyle(
                           color: colors.accent,
                           fontSize: 14,

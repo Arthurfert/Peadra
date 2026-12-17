@@ -15,7 +15,7 @@ import '../../../core/services/stock_service.dart';
 import '../../../core/responsive/responsive_layout.dart';
 import '../../../shared/widgets/peadra_modal.dart';
 import '../../../shared/widgets/tag_chip.dart';
-import '../../../shared/widgets/comma_to_dot_formatter.dart';
+import '../../../core/utils/amount_input.dart';
 import '../../../shared/widgets/appear_animation.dart';
 import '../../dashboard/presentation/dashboard_shell.dart';
 
@@ -615,7 +615,7 @@ class _AccountsViewState extends State<AccountsView> {
             onPressed: () async {
               if (nameCtrl.text.trim().isEmpty) return;
               final startingAmount =
-                  Decimal.tryParse(startingAmountCtrl.text) ?? Decimal.zero;
+                  parseAmountInput(startingAmountCtrl.text) ?? Decimal.zero;
               await _db.addAccount(
                 nameCtrl.text.trim(),
                 color,
@@ -771,7 +771,7 @@ class _AccountsViewState extends State<AccountsView> {
                 }
               }
               final startingAmount =
-                  Decimal.tryParse(startingAmountCtrl.text) ?? Decimal.zero;
+                  parseAmountInput(startingAmountCtrl.text) ?? Decimal.zero;
               final saved = await _db.updateAccount(
                 acct.id!,
                 nameCtrl.text.trim(),

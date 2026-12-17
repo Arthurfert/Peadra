@@ -1370,6 +1370,9 @@ void setUserId(String userId) {
 
   // ==================== ACCOUNTS ====================
 
+  static int _compareAccountNames(Account a, Account b) =>
+      a.name.toLowerCase().compareTo(b.name.toLowerCase());
+
   Future<List<Account>> getAllAccounts({bool includeStock = false}) async {
     final db = await database;
     final rows = await db.query(
@@ -1392,7 +1395,7 @@ void setUserId(String userId) {
         isDefault: (r['is_default'] as int? ?? 0) == 1,
       ));
     }
-    accounts.sort((a, b) => a.name.compareTo(b.name));
+    accounts.sort(_compareAccountNames);
     return accounts;
   }
 
@@ -1418,6 +1421,7 @@ void setUserId(String userId) {
         isDefault: (r['is_default'] as int? ?? 0) == 1,
       ));
     }
+    accounts.sort(_compareAccountNames);
     return accounts;
   }
 
@@ -1468,6 +1472,7 @@ void setUserId(String userId) {
         balance: balance,
       ));
     }
+    results.sort(_compareAccountNames);
     return results;
   }
 
@@ -4226,6 +4231,9 @@ void setUserId(String userId) {
         'currency': acctCurrency,
       });
     }
+    results.sort((a, b) => (a['name'] as String)
+        .toLowerCase()
+        .compareTo((b['name'] as String).toLowerCase()));
     return results;
   }
 

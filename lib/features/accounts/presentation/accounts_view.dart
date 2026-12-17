@@ -15,6 +15,7 @@ import '../../../core/services/stock_service.dart';
 import '../../../core/responsive/responsive_layout.dart';
 import '../../../shared/widgets/peadra_modal.dart';
 import '../../../shared/widgets/tag_chip.dart';
+import '../../../shared/widgets/comma_to_dot_formatter.dart';
 import '../../../shared/widgets/appear_animation.dart';
 import '../../dashboard/presentation/dashboard_shell.dart';
 
@@ -575,6 +576,7 @@ class _AccountsViewState extends State<AccountsView> {
                     decimal: true,
                     signed: true,
                   ),
+                  inputFormatters: const [CommaToDotFormatter()],
                   decoration: InputDecoration(
                     labelText: Translator.t(
                       type == 'stock'
@@ -723,6 +725,7 @@ class _AccountsViewState extends State<AccountsView> {
                     decimal: true,
                     signed: true,
                   ),
+                  inputFormatters: const [CommaToDotFormatter()],
                   decoration: InputDecoration(
                     labelText: Translator.t(
                       type == 'stock'

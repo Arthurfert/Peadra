@@ -636,6 +636,27 @@ void main() {
         final accounts = await db.getAccountsWithBalances();
         expect(accounts.single.isDefault, isTrue);
       });
+
+      test('accounts with balances are alphabetical, case-insensitive',
+          () async {
+        final db = DatabaseManager.instance;
+        await db.addAccount('beta', '#4CAF50', 'checking', 'EUR');
+        await db.addAccount('Alpha', '#2196F3', 'savings', 'EUR');
+        await db.addAccount('gamma', '#009688', 'savings', 'EUR');
+
+        final accounts = await db.getAccountsWithBalances();
+        expect(accounts.map((a) => a.name), ['Alpha', 'beta', 'gamma']);
+      });
+
+      test('account distribution is alphabetical, case-insensitive',
+          () async {
+        final db = DatabaseManager.instance;
+        await db.addAccount('beta', '#4CAF50', 'checking', 'EUR');
+        await db.addAccount('Alpha', '#2196F3', 'savings', 'EUR');
+
+        final dist = await db.getAccountsDistribution();
+        expect(dist.map((e) => e['name']), ['Alpha', 'beta']);
+      });
     });
 
     group('Account type constraints', () {

@@ -2,7 +2,7 @@
 
 <en-US>
 ### New
-
+- Transactions : you can now erase your search input with an x button.
 
 ### Fixes
 - Accounts view : Accounts view are now sorted by alphabetical order
@@ -11,7 +11,7 @@
 
 <fr-FR>
 ### Nouveautés
-
+- Transactions : Vous pouvez effacer votre recherche en cliquant sur le bouton x.
 
 ### Correctifs
 - Vue Comptes : les comptes sont désormais classés par ordre alphabétique
@@ -20,7 +20,7 @@
 
 <es-ES>
 ### Novedades
-
+- Transacciones: Puedes borrar tu búsqueda haciendo clic en el botón x.
 
 ### Correcciones
 - Vista de cuentas: ahora las cuentas se ordenan alfabéticamente

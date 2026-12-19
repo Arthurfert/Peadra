@@ -93,4 +93,55 @@ void main() {
     // visible source leg renders as a plain expense (south-east) instead.
     expect(find.byIcon(Icons.swap_horiz), findsOneWidget);
   });
+
+  testWidgets('clear button empties search without losing focus', (
+    tester,
+  ) async {
+    final db = DatabaseManager.instance;
+    final settings = SettingsProvider();
+    await tester.runAsync(() async {
+      await db.openInMemoryForTest(
+        userId: 'user-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await settings.loadFromSettings(db);
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: ThemeProvider()),
+        ],
+        child: const MaterialApp(home: Scaffold(body: TransactionsView())),
+      ),
+    );
+    for (var i = 0; i < 2; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
+    }
+
+    final searchField = find.byType(TextField);
+    await tester.tap(searchField);
+    await tester.enterText(searchField, 'rent');
+    await tester.pump();
+
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editable.focusNode.hasFocus, isTrue);
+    expect(find.byIcon(Icons.close), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+
+    expect(tester.widget<TextField>(searchField).controller!.text, isEmpty);
+    expect(editable.focusNode.hasFocus, isTrue,
+        reason: 'clearing must not steal focus from the search field');
+    expect(find.byIcon(Icons.close), findsNothing);
+
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 400)),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+  });
 }

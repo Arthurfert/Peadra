@@ -2,27 +2,27 @@
 
 <en-US>
 ### New
-- You can now create custom goals in the budget view, linked to an account (e.g., trip to Japan)
-- You can now create recurring transfers ! Works exactly like the other recurring transactions.
+- Transactions : you can now erase your search input with an x button.
 
 ### Fixes
-- Transaction view: the search bar now loose focus when you click somewhere else
+- Accounts view : Accounts view are now sorted by alphabetical order
+- Accounts view : You can now use either a coma or a point in the starting amount input (like existing transaction inputs)
 </en-US>
 
 <fr-FR>
 ### Nouveautés
-- Vous pouvez désormais créer des objectifs personnalisés dans la vue Budget, associés à un compte (ex: voyage au Japon)
-- Vous pouvez dorénavant créer des transferts réguliers ! Ils fonctionnent de la même manière que les autres transactions régulières.
+- Transactions : Vous pouvez effacer votre recherche en cliquant sur le bouton x.
 
 ### Correctifs
-- Vue transaction : la barre de recherche perd maintenant le focus lorsque vous cliquez autre part
+- Vue Comptes : les comptes sont désormais classés par ordre alphabétique
+- Vue Comptes : vous pouvez désormais utiliser une virgule ou un point lors de la saisie du montant initial (comme pour les saisies de transactions existantes)
 </fr-FR>
 
 <es-ES>
 ### Novedades
-- Ahora puedes crear objetivos personalizados en la vista de presupuesto, vinculados a una cuenta (p. ej.: viaje a Japón)
-- ¡A partir de ahora puedes crear transferencias periódicas! Funcionan igual que el resto de transacciones periódicas.
+- Transacciones: Puedes borrar tu búsqueda haciendo clic en el botón x.
 
 ### Correcciones
-- Vista de transacciones: ahora la barra de búsqueda pierde el foco cuando haces clic en cualquier otro sitio.
+- Vista de cuentas: ahora las cuentas se ordenan alfabéticamente
+- Vista de cuentas: ahora puedes utilizar tanto una coma como un punto al introducir el importe inicial (al igual que en las entradas de transacciones existentes)
 </es-ES>

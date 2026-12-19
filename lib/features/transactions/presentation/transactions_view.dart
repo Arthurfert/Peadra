@@ -77,6 +77,7 @@ class _TransactionsViewState extends State<TransactionsView> {
   bool _loading = true;
   bool _showUpcoming = false;
   String _searchQuery = '';
+  final _searchController = TextEditingController();
   _PinnedFilter _pinnedFilter = _PinnedFilter.all;
   final Set<String> _selectedTagIds = {};
   final Set<String> _selectedAccountIds = {};
@@ -142,6 +143,7 @@ class _TransactionsViewState extends State<TransactionsView> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _searchController.dispose();
     _remoteDataSub?.cancel();
     _activationSignal?.removeListener(_onViewReactivated);
     _tagScrollController.dispose();
@@ -485,6 +487,13 @@ class _TransactionsViewState extends State<TransactionsView> {
         _PinnedFilter.except => _PinnedFilter.all,
       };
     });
+    _loadTransactions();
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    _searchQuery = '';
     _loadTransactions();
   }
 
@@ -1431,6 +1440,7 @@ class _TransactionsViewState extends State<TransactionsView> {
               Expanded(
                 flex: isPhone ? 4 : 1,
                 child: TextField(
+                  controller: _searchController,
                   // Flutter only auto-unfocuses on tap-outside on desktop;
                   // mobile keeps the field (and keyboard) alive, so match the
                   // desktop behavior explicitly.
@@ -1451,6 +1461,20 @@ class _TransactionsViewState extends State<TransactionsView> {
                     prefixIcon: Icon(
                       Icons.search,
                       color: colors.placeholderColor,
+                    ),
+                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _searchController,
+                      builder: (_, value, _) => value.text.isEmpty
+                          ? const SizedBox.shrink()
+                          : IconButton(
+                              icon: Icon(
+                                Icons.close,
+                                color: colors.placeholderColor,
+                                size: 20,
+                              ),
+                              tooltip: Translator.t('btn_clear_search'),
+                              onPressed: _clearSearch,
+                            ),
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),

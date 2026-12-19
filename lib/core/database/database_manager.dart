@@ -1323,7 +1323,6 @@ void setUserId(String userId) {
     _amountCache.clear();
     _accountCurrencyCache.clear();
     _invalidateTagColorsCache();
-    _insertDefaultAccounts();
     cleanupUnusedDescriptions();
   }
 
@@ -1341,7 +1340,11 @@ void setUserId(String userId) {
     _invalidateTagColorsCache();
   }
 
-  Future<void> _insertDefaultAccounts() async {
+  /// Seeds the three default accounts for the current user when they have none.
+  ///
+  /// Called after login once the user's language is settled, so the names are
+  /// created in the selected language (and encrypted if the DB is encrypted).
+  Future<void> ensureDefaultAccounts() async {
     if (_userId == null) return;
     final db = await database;
     final countRows = await db.query(
@@ -1352,23 +1355,37 @@ void setUserId(String userId) {
       return;
     }
 
-    final currency = await getSetting('currency', defaultValue: defaultCurrency);
+    final currency =
+        await getSetting('currency', defaultValue: defaultCurrency) ?? defaultCurrency;
     final defaults = [
-      {'name': 'Checking Account', 'color': '#4CAF50', 'type': 'checking', 'currency': currency},
-      {'name': 'Savings Account A', 'color': '#2196F3', 'type': 'savings', 'currency': currency},
-      {'name': 'Savings Account B', 'color': '#009688', 'type': 'savings', 'currency': currency},
+      (name: Translator.t('acc_checking'), color: '#4CAF50', type: 'checking'),
+      (name: Translator.t('acc_savings_a'), color: '#2196F3', type: 'savings'),
+      (name: Translator.t('acc_savings_b'), color: '#009688', type: 'savings'),
     ];
 
     for (final acct in defaults) {
+      final encryptedName = await _encrypt(acct.name);
+      final encryptedAmount = await _encrypt(Decimal.zero.toString());
       await db.execute(
-        'INSERT INTO accounts (id, user_id, name, color, type, currency) '
-        'VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
-        [_newId(), _userId, acct['name'], acct['color'], acct['type'], acct['currency']],
+        'INSERT INTO accounts (id, user_id, name, color, type, currency, starting_amount) '
+        'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+        [
+          _newId(),
+          _userId,
+          encryptedName,
+          acct.color,
+          acct.type,
+          currency,
+          encryptedAmount,
+        ],
       );
     }
   }
 
   // ==================== ACCOUNTS ====================
+
+  static int _compareAccountNames(Account a, Account b) =>
+      a.name.toLowerCase().compareTo(b.name.toLowerCase());
 
   Future<List<Account>> getAllAccounts({bool includeStock = false}) async {
     final db = await database;
@@ -1392,7 +1409,7 @@ void setUserId(String userId) {
         isDefault: (r['is_default'] as int? ?? 0) == 1,
       ));
     }
-    accounts.sort((a, b) => a.name.compareTo(b.name));
+    accounts.sort(_compareAccountNames);
     return accounts;
   }
 
@@ -1418,6 +1435,7 @@ void setUserId(String userId) {
         isDefault: (r['is_default'] as int? ?? 0) == 1,
       ));
     }
+    accounts.sort(_compareAccountNames);
     return accounts;
   }
 
@@ -1468,6 +1486,7 @@ void setUserId(String userId) {
         balance: balance,
       ));
     }
+    results.sort(_compareAccountNames);
     return results;
   }
 
@@ -4226,6 +4245,9 @@ void setUserId(String userId) {
         'currency': acctCurrency,
       });
     }
+    results.sort((a, b) => (a['name'] as String)
+        .toLowerCase()
+        .compareTo((b['name'] as String).toLowerCase()));
     return results;
   }
 

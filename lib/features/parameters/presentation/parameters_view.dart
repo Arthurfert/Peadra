@@ -570,22 +570,20 @@ class _ParametersViewState extends State<ParametersView> {
           controlBuilder: (sheetCtx, c) =>
               Selector<SettingsProvider, String>(
             selector: (_, s) => s.currency,
-            builder: (_, current, _) => DropdownButton<String>(
-              value: current,
-              dropdownColor: c.surface,
-              style: TextStyle(color: c.text),
+            builder: (_, current, _) => _styledDropdown<String>(
+              c: c,
+              current: current,
               items: CurrencyService.allCodes
-                  .map((code) => DropdownMenuItem(
+                  .map((code) => DropdownMenuItem<String>(
                         value: code,
                         child: Text(
-                            '$code ${CurrencyService.getSymbol(code)}'),
+                          '$code ${CurrencyService.getSymbol(code)}',
+                          style: TextStyle(color: c.text, fontSize: 16),
+                        ),
                       ))
                   .toList(),
-              onChanged: (v) async {
-                if (v != null) {
-                  await context.read<SettingsProvider>().setCurrency(v, _db);
-                }
-              },
+              onChanged: (v) =>
+                  context.read<SettingsProvider>().setCurrency(v, _db),
             ),
           ),
         ),
@@ -1081,6 +1079,63 @@ class _ParametersViewState extends State<ParametersView> {
     );
   }
 
+  /// Mobile-only styled dropdown: full-width rounded field with a larger
+  /// value and taller menu rows.
+  Widget _styledDropdown<T>({
+    required PeadraColors c,
+    required T current,
+    required List<DropdownMenuItem<T>> items,
+    required ValueChanged<T> onChanged,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: c.bg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: current,
+          isExpanded: true,
+          itemHeight: 56,
+          dropdownColor: c.surface,
+          borderRadius: BorderRadius.circular(10),
+          icon: Icon(Icons.expand_more, color: c.accent, size: 26),
+          style: TextStyle(
+            color: c.text,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+          items: items,
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _numberDropdown({
+    required PeadraColors c,
+    required int current,
+    required List<int> values,
+    required ValueChanged<int> onChanged,
+  }) {
+    return _styledDropdown<int>(
+      c: c,
+      current: current,
+      items: values
+          .map((n) => DropdownMenuItem<int>(
+                value: n,
+                child: Text('$n',
+                    style: TextStyle(color: c.text, fontSize: 16)),
+              ))
+          .toList(),
+      onChanged: onChanged,
+    );
+  }
+
   Widget _buildDisplayLimitTile(SettingsProvider settings, PeadraColors colors) {
     if (ResponsiveLayout.isPhone(context)) {
       return _mobileSettingRow(
@@ -1092,20 +1147,13 @@ class _ParametersViewState extends State<ParametersView> {
           controlBuilder: (sheetCtx, c) =>
               Selector<SettingsProvider, int>(
             selector: (_, s) => s.displayLimit,
-            builder: (_, current, _) => DropdownButton<int>(
-              value: current,
-              dropdownColor: c.surface,
-              style: TextStyle(color: c.text),
-              items: [15, 30, 50, 100]
-                  .map((n) => DropdownMenuItem(value: n, child: Text('$n')))
-                  .toList(),
-              onChanged: (v) async {
-                if (v != null) {
-                  await context
-                      .read<SettingsProvider>()
-                      .setDisplayLimit(v, _db);
-                }
-              },
+            builder: (_, current, _) => _numberDropdown(
+              c: c,
+              current: current,
+              values: const [15, 30, 50, 100],
+              onChanged: (v) => context
+                  .read<SettingsProvider>()
+                  .setDisplayLimit(v, _db),
             ),
           ),
         ),
@@ -1139,7 +1187,9 @@ class _ParametersViewState extends State<ParametersView> {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: ResponsiveLayout.isPhone(context)
+            ? MainAxisSize.max
+            : MainAxisSize.min,
         children: [
           _buildPillButton(
             label: Translator.t('param_categories_descriptions'),
@@ -1196,7 +1246,9 @@ class _ParametersViewState extends State<ParametersView> {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: ResponsiveLayout.isPhone(context)
+            ? MainAxisSize.max
+            : MainAxisSize.min,
         children: [
           _buildPillButton(
             label: Translator.t('param_categories_descriptions'),
@@ -1279,7 +1331,9 @@ class _ParametersViewState extends State<ParametersView> {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: ResponsiveLayout.isPhone(context)
+            ? MainAxisSize.max
+            : MainAxisSize.min,
         children: [
           _buildPillButton(
             label: Translator.t('param_assets_monthly'),
@@ -1338,7 +1392,9 @@ class _ParametersViewState extends State<ParametersView> {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: ResponsiveLayout.isPhone(context)
+            ? MainAxisSize.max
+            : MainAxisSize.min,
         children: [
           _buildPillButton(
             label: Translator.t('param_calendar_month'),
@@ -1392,32 +1448,49 @@ class _ParametersViewState extends State<ParametersView> {
     required PeadraColors colors,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    final isPhone = ResponsiveLayout.isPhone(context);
+    final text = Text(
+      label,
+      maxLines: 2,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: isPhone ? 15 : 11,
+        fontWeight: isPhone ? FontWeight.w500 : FontWeight.normal,
+        color: isSelected ? Colors.white : colors.placeholderColor,
+      ),
+    );
+    final button = GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: isPhone
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 12)
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected ? colors.accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(isPhone ? 10 : 6),
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: isPhone ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon,
-                size: 14,
+                size: isPhone ? 20 : 14,
                 color: isSelected ? Colors.white : colors.placeholderColor),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                color: isSelected ? Colors.white : colors.placeholderColor,
-              ),
-            ),
+            SizedBox(width: isPhone ? 8 : 4),
+            isPhone ? Flexible(child: text) : text,
           ],
         ),
       ),
     );
+    return isPhone
+        ? Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: button,
+            ),
+          )
+        : button;
   }
 
   Widget _buildMaxPieCategoriesTile(
@@ -1432,20 +1505,13 @@ class _ParametersViewState extends State<ParametersView> {
           controlBuilder: (sheetCtx, c) =>
               Selector<SettingsProvider, int>(
             selector: (_, s) => s.maxPieCategories,
-            builder: (_, current, _) => DropdownButton<int>(
-              value: current,
-              dropdownColor: c.surface,
-              style: TextStyle(color: c.text),
-              items: [3, 5, 7, 10]
-                  .map((n) => DropdownMenuItem(value: n, child: Text('$n')))
-                  .toList(),
-              onChanged: (v) async {
-                if (v != null) {
-                  await context
-                      .read<SettingsProvider>()
-                      .setMaxPieCategories(v, _db);
-                }
-              },
+            builder: (_, current, _) => _numberDropdown(
+              c: c,
+              current: current,
+              values: const [3, 5, 7, 10],
+              onChanged: (v) => context
+                  .read<SettingsProvider>()
+                  .setMaxPieCategories(v, _db),
             ),
           ),
         ),

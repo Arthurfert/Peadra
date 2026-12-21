@@ -504,7 +504,14 @@ class _LoginViewState extends State<LoginView> {
   }
 
   List<Widget> _onboardingStepContent(int step, PeadraColors colors) {
-    const flagOptions = [('en', '🇬🇧'), ('fr', '🇫🇷'), ('es', '🇪🇸')];
+    const flagOptions = [
+      ('en', '🇬🇧'),
+      ('fr', '🇫🇷'),
+      ('es', '🇪🇸'),
+      ('ja', '🇯🇵'),
+      ('zh', '🇨🇳'),
+      ('de', '🇩🇪'),
+    ];
     switch (step) {
       case 0:
         return [
@@ -520,33 +527,32 @@ class _LoginViewState extends State<LoginView> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.center,
             children: [
               for (final (code, flag) in flagOptions)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: GestureDetector(
-                    onTap: () {
-                      context.read<LanguageProvider>().setLanguage(code);
-                      setState(() => _onboardingLanguage = code);
-                    },
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: colors.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: code == _onboardingLanguage
-                              ? colors.accent
-                              : colors.borderColor,
-                          width: 2,
-                        ),
+                GestureDetector(
+                  onTap: () {
+                    context.read<LanguageProvider>().setLanguage(code);
+                    setState(() => _onboardingLanguage = code);
+                  },
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: code == _onboardingLanguage
+                            ? colors.accent
+                            : colors.borderColor,
+                        width: 2,
                       ),
-                      alignment: Alignment.center,
-                      child: Text(flag, style: const TextStyle(fontSize: 24)),
                     ),
+                    alignment: Alignment.center,
+                    child: Text(flag, style: const TextStyle(fontSize: 24)),
                   ),
                 ),
             ],

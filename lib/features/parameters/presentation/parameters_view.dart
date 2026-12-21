@@ -545,6 +545,9 @@ class _ParametersViewState extends State<ParametersView> {
           DropdownMenuItem(value: 'en', child: Text('English')),
           DropdownMenuItem(value: 'fr', child: Text('Français')),
           DropdownMenuItem(value: 'es', child: Text('Español')),
+          DropdownMenuItem(value: 'ja', child: Text('日本語')),
+          DropdownMenuItem(value: 'zh', child: Text('简体中文')),
+          DropdownMenuItem(value: 'de', child: Text('Deutsch')),
         ],
         onChanged: (v) async {
           if (v != null) {
@@ -612,32 +615,37 @@ class _ParametersViewState extends State<ParametersView> {
 
   /// Mobile-only language picker: flag squares, selected outlined in accent.
   Widget _languageFlagPicker(PeadraColors c, String current) {
-    const options = [('en', '🇬🇧'), ('fr', '🇫🇷'), ('es', '🇪🇸')];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    const options = [
+      ('en', '🇬🇧'),
+      ('fr', '🇫🇷'),
+      ('es', '🇪🇸'),
+      ('ja', '🇯🇵'),
+      ('zh', '🇨🇳'),
+      ('de', '🇩🇪'),
+    ];
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
       children: [
         for (final (code, flag) in options)
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: GestureDetector(
-              onTap: () async {
-                context.read<LanguageProvider>().setLanguage(code);
-                await _db.setSetting('language', code);
-              },
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: code == current ? c.accent : c.borderColor,
-                    width: 2,
-                  ),
+          GestureDetector(
+            onTap: () async {
+              context.read<LanguageProvider>().setLanguage(code);
+              await _db.setSetting('language', code);
+            },
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: code == current ? c.accent : c.borderColor,
+                  width: 2,
                 ),
-                alignment: Alignment.center,
-                child: Text(flag, style: const TextStyle(fontSize: 24)),
               ),
+              alignment: Alignment.center,
+              child: Text(flag, style: const TextStyle(fontSize: 24)),
             ),
           ),
       ],

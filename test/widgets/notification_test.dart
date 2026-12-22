@@ -123,6 +123,32 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     });
 
+    testWidgets('sits above the bottom navigation bar and safe area',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.padding = const FakeViewPadding(bottom: 48);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(buildApp());
+
+      final context = tester.element(find.text('SHOW'));
+      PeadraNotification.show(context, message: 'Clear of nav bar');
+      await tester.pump();
+
+      final positioned = tester.widget<Positioned>(
+        find.ancestor(
+          of: find.text('Clear of nav bar'),
+          matching: find.byType(Positioned),
+        ),
+      );
+      expect(positioned.bottom, 24 + 48);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 400));
+    });
+
     testWidgets('remaining notification moves down when one dismisses',
         (tester) async {
       await tester.pumpWidget(buildApp());

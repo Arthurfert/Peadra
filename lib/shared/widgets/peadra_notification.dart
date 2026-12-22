@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/safe_insets.dart';
+
 enum NotificationType { success, error, warning, info }
 
 class PeadraNotification {
@@ -148,12 +150,13 @@ class _NotificationWidgetState extends State<_NotificationWidget>
     });
   }
 
-  double get _bottomOffset => 24.0 + widget.offsetIndex * 72.0;
+  double _bottomOffset(BuildContext context) =>
+      24.0 + bottomSafeInset(context) + widget.offsetIndex * 72.0;
 
   @override
   Widget build(BuildContext context) {
     return Positioned(
-      bottom: _bottomOffset,
+      bottom: _bottomOffset(context),
       right: 24,
       child: SlideTransition(
         position: _slideAnimation,

@@ -6,6 +6,7 @@
 
 ### Fixed
 - Updated some settings UI on mobile
+- Notifications are now displayed a bit higher
 </en-US>
 
 <fr-FR>
@@ -14,6 +15,7 @@
 
 ### Corrections
 - Mise à jour de l'interface de certains paramètres sur mobile
+- Les notifications sont désormais affichées un peu plus haut
 </fr-FR>
 
 <es-ES>
@@ -22,6 +24,7 @@
 
 ### Correcciones
 - Se ha actualizado la interfaz de algunos ajustes en móvil
+- Las notificaciones ahora se muestran un poco más arriba
 </es-ES>
 
 <ja-JP>
@@ -30,6 +33,7 @@
 
 ### 修正
 - モバイル版で一部の設定画面のUIを更新しました
+- 通知が少し上の位置に表示されるようになりました
 </ja-JP>
 
 <zh-CN>
@@ -38,6 +42,7 @@
 
 ### 修复
 - 更新了移动端部分设置界面
+- 通知现在的位置稍微上移了
 </zh-CN>
 
 <de-DE>
@@ -46,4 +51,5 @@
 
 ### Behoben
 - Die Benutzeroberfläche einiger Einstellungen auf Mobilgeräten wurde aktualisiert
+- Benachrichtigungen werden jetzt etwas weiter oben angezeigt
 </de-DE>

@@ -10,6 +10,9 @@ import 'log_service.dart';
 ///     <en-US> ... </en-US>
 ///     <fr-FR> ... </fr-FR>
 ///     <es-ES> ... </es-ES>
+///     <ja-JP> ... </ja-JP>
+///     <zh-CN> ... </zh-CN>
+///     <de-DE> ... </de-DE>
 ///
 /// English is the fallback when the requested language is missing.
 class ChangelogService {
@@ -19,6 +22,9 @@ class ChangelogService {
     'en': 'en-US',
     'fr': 'fr-FR',
     'es': 'es-ES',
+    'ja': 'ja-JP',
+    'zh': 'zh-CN',
+    'de': 'de-DE',
   };
 
   /// Release notes in [language], or null when the asset has none.

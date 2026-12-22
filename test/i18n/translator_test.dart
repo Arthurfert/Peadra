@@ -51,7 +51,7 @@ void main() {
     });
 
     test('placeholders are substituted in every language', () {
-      for (final lang in ['en', 'fr', 'es']) {
+      for (final lang in ['en', 'fr', 'es', 'ja', 'zh', 'de']) {
         Translator.setLanguage(lang);
         final text = Translator.t('trans_transfer_from_to',
             params: {'source': 'A', 'dest': 'B'});
@@ -65,7 +65,7 @@ void main() {
 
     test('availableLanguages lists all supported languages', () {
       final langs = Translator.availableLanguages;
-      expect(langs.keys, containsAll(['en', 'fr', 'es']));
+      expect(langs.keys, containsAll(['en', 'fr', 'es', 'ja', 'zh', 'de']));
       for (final name in langs.values) {
         expect(name.isNotEmpty, isTrue);
       }

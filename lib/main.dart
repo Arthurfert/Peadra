@@ -78,6 +78,9 @@ class PeadraApp extends StatelessWidget {
     final locale = switch (languageProvider.language) {
       'fr' => const Locale('fr', 'FR'),
       'es' => const Locale('es', 'ES'),
+      'ja' => const Locale('ja', 'JP'),
+      'zh' => const Locale('zh', 'CN'),
+      'de' => const Locale('de', 'DE'),
       _ => const Locale('en', 'US'),
     };
 
@@ -94,6 +97,9 @@ class PeadraApp extends StatelessWidget {
         Locale('en', 'US'),
         Locale('fr', 'FR'),
         Locale('es', 'ES'),
+        Locale('ja', 'JP'),
+        Locale('zh', 'CN'),
+        Locale('de', 'DE'),
       ],
       themeMode: themeProvider.themeMode,
       theme: ThemeData(

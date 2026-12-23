@@ -754,13 +754,6 @@ class _GoalBarPainter extends CustomPainter {
       );
     }
 
-    if (shares.isNotEmpty && solidW > 0) {
-      canvas.save();
-      canvas.clipRRect(track);
-      _paintShares(canvas, size, solidW);
-      canvas.restore();
-    }
-
     final projectionEnd = w * min(1.0, solidRatio + max(0.0, upcoming));
     // The outline starts inside the solid fill so both read as a single
     // continuous bar; the overlap is repainted with the solid color below.
@@ -793,6 +786,15 @@ class _GoalBarPainter extends CustomPainter {
           Paint()..color = color,
         );
       }
+      canvas.restore();
+    }
+
+    // Painted after the projection so the overlap repaint above does not
+    // leave a sliver of the account color at the end of the filled bar.
+    if (shares.isNotEmpty && solidW > 0) {
+      canvas.save();
+      canvas.clipRRect(track);
+      _paintShares(canvas, size, solidW);
       canvas.restore();
     }
   }

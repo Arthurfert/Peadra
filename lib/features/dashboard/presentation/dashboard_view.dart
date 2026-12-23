@@ -39,10 +39,7 @@ class _DashboardViewState extends State<DashboardView> {
   Decimal _previousIncome = Decimal.zero;
   Decimal _previousExpenses = Decimal.zero;
   Decimal _previousSavings = Decimal.zero;
-  Decimal _previousTotalAssets = Decimal.zero;
   Decimal _previousTotalAssetsMonthAgo = Decimal.zero;
-  Decimal _totalAssetsBeforeLastMonth = Decimal.zero;
-  Decimal _totalAssetsAtLastMonthSameDay = Decimal.zero;
   Map<String, Decimal> _monthlySummary = {};
   List<Map<String, dynamic>> _accountsDistribution = [];
   List<Map<String, dynamic>> _cashFlowData = [];
@@ -132,13 +129,8 @@ class _DashboardViewState extends State<DashboardView> {
       final assetsGranularity = context.read<SettingsProvider>().assetsGranularity;
 
       final now = DateTime.now();
-      final thisMonthStart = DateTime(now.year, now.month, 1).toIso8601String().substring(0, 10);
-      // Calendar-month baselines for the growth evolution: patrimony at the
-      // start of last month, and at the same day of last month (clamped to
-      // the shorter month), so month-to-date growth is compared fairly.
-      final lastMonthStart = DateTime(now.year, now.month - 1, 1)
-          .toIso8601String()
-          .substring(0, 10);
+      // Same day of last month (clamped to the shorter month) for the
+      // month-ago comparisons.
       final lastMonthLastDay = DateTime(now.year, now.month, 0).day;
       final lastMonthSameDayEnd = DateTime(now.year, now.month - 1,
               (now.day < lastMonthLastDay ? now.day : lastMonthLastDay) + 1)
@@ -253,10 +245,6 @@ class _DashboardViewState extends State<DashboardView> {
             _db.getBalance(targetCurrency: currency, before: balanceBaselineDate)),
         _safeQuery(() => _db.getLifetimeStats(targetCurrency: currency)),
         _safeQuery(() => _db.getTotalPatrimony(
-            targetCurrency: currency, before: thisMonthStart)),
-        _safeQuery(() => _db.getTotalPatrimony(
-            targetCurrency: currency, before: lastMonthStart)),
-        _safeQuery(() => _db.getTotalPatrimony(
             targetCurrency: currency, before: lastMonthSameDayEnd)),
         _safeQuery(() => isRolling
             ? _db.getTotalPatrimony(
@@ -280,28 +268,18 @@ class _DashboardViewState extends State<DashboardView> {
       );
 
       var totalAssets = (results[2] as Decimal?) ?? Decimal.zero;
-      var previousTotalAssets = (results[14] as Decimal?) ?? Decimal.zero;
-      var previousTotalAssetsMonthAgo = (results[17] as Decimal?) ??
-          (results[16] as Decimal?) ??
+      var previousTotalAssetsMonthAgo = (results[15] as Decimal?) ??
+          (results[14] as Decimal?) ??
           Decimal.zero;
-      var totalAssetsBeforeLastMonth =
-          (results[15] as Decimal?) ?? Decimal.zero;
-      var totalAssetsAtLastMonthSameDay =
-          (results[16] as Decimal?) ?? Decimal.zero;
       var accountsDistribution =
           (results[4] as List<Map<String, dynamic>>?) ?? [];
       var assetsHistory = (results[6] as List<Map<String, dynamic>>?) ?? [];
 
       if (stockSnapshot != null && stockAccounts.isNotEmpty) {
         totalAssets += stockSnapshot.total;
-        previousTotalAssets += stockSnapshot.valueAt(thisMonthStart);
         previousTotalAssetsMonthAgo += stockSnapshot.valueAt(
           isRolling ? balanceBaselineDate : lastMonthSameDayEnd,
         );
-        totalAssetsBeforeLastMonth +=
-            stockSnapshot.valueAt(lastMonthStart);
-        totalAssetsAtLastMonthSameDay +=
-            stockSnapshot.valueAt(lastMonthSameDayEnd);
         accountsDistribution = [
           ...accountsDistribution,
           {
@@ -334,10 +312,7 @@ class _DashboardViewState extends State<DashboardView> {
           _previousSavings = (results[10] as Decimal?) ?? Decimal.zero;
           _tagColors = (results[11] as Map<String, String>?) ?? {};
           _lifetimeStats = (results[13] as Map<String, dynamic>?) ?? {};
-          _previousTotalAssets = previousTotalAssets;
           _previousTotalAssetsMonthAgo = previousTotalAssetsMonthAgo;
-          _totalAssetsBeforeLastMonth = totalAssetsBeforeLastMonth;
-          _totalAssetsAtLastMonthSameDay = totalAssetsAtLastMonthSameDay;
           _stockSnapshot = stockSnapshot;
           _stockAccounts = stockAccounts;
           _stockSnapshots = stockSnapshots;
@@ -720,16 +695,6 @@ class _DashboardViewState extends State<DashboardView> {
     return (currentMean - previousMean) * 100 / previousMean;
   }
 
-  /// Evolution (%) of monthly patrimony growth: [current] growth against
-  /// [previous] growth. Uses the absolute previous value so an improvement
-  /// from a negative growth still reads positive. Null when last month had
-  /// no growth to compare with.
-  double? _growthChangePct(Decimal current, Decimal previous) {
-    final previousValue = previous.toDouble();
-    if (previousValue == 0) return null;
-    return (current.toDouble() - previousValue) * 100 / previousValue.abs();
-  }
-
   Widget _buildAverageSection(PeadraColors colors, String currency) {
     final income = _lifetimeStats['income'] as Decimal? ?? Decimal.zero;
     final expenses = _lifetimeStats['expenses'] as Decimal? ?? Decimal.zero;
@@ -745,12 +710,6 @@ class _DashboardViewState extends State<DashboardView> {
         _lifetimeStats['monthExpenses'] as Decimal? ?? Decimal.zero;
     final incomeChange = _meanChangePct(income, currentIncome, months);
     final expensesChange = _meanChangePct(expenses, currentExpenses, months);
-    // Growth evolution: this month's patrimony growth (month-to-date) against
-    // last month's growth over the same days, calendar months only.
-    final thisMonthGrowth = _totalAssets - _previousTotalAssets;
-    final lastMonthGrowth =
-        _totalAssetsAtLastMonthSameDay - _totalAssetsBeforeLastMonth;
-    final growthChange = _growthChangePct(thisMonthGrowth, lastMonthGrowth);
     final cards = [
       _buildStatCard(
         title: Translator.t('dash_avg_cost'),
@@ -781,7 +740,7 @@ class _DashboardViewState extends State<DashboardView> {
         title: Translator.t('dash_avg_growth'),
         value: CurrencyService.formatAmount(
             _avgPerMonth(totalGrowth, months), currency),
-        change: growthChange,
+        change: null,
         icon: Icons.show_chart,
         iconColor: colors.chartAsset,
         bgColor: colors.chartAsset.withValues(alpha: 0.12),

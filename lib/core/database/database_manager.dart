@@ -4292,7 +4292,7 @@ void setUserId(String userId) {
   }) async {
     final db = await database;
     final now = DateTime.now();
-    final startDate = now.subtract(Duration(days: numMonths * 30)).toIso8601String().substring(0, 10);
+    final startDate = DateTime(now.year, now.month - numMonths + 1, 1).toIso8601String().substring(0, 10);
     final endDate = now.toIso8601String().substring(0, 10);
 
     final rows = await db.query('''
@@ -4342,7 +4342,7 @@ void setUserId(String userId) {
   }) async {
     final db = await database;
     final now = DateTime.now();
-    final startDate = now.subtract(Duration(days: numMonths * 30)).toIso8601String().substring(0, 10);
+    final startDate = DateTime(now.year, now.month - numMonths + 1, 1).toIso8601String().substring(0, 10);
     final endDate = now.toIso8601String().substring(0, 10);
 
     final rows = await db.query('''

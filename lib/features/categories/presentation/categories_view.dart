@@ -66,8 +66,7 @@ class _CategoriesViewState extends State<CategoriesView> {
 
   Future<void> _loadData() async {
     final now = DateTime.now();
-    final startDate = now
-        .subtract(Duration(days: _selectedMonths * 30))
+    final startDate = DateTime(now.year, now.month - _selectedMonths + 1, 1)
         .toIso8601String()
         .substring(0, 10);
     final endDate = now.toIso8601String().substring(0, 10);

@@ -911,6 +911,79 @@ class DatabaseManager {
       );
       await _createIndexes(db);
     }
+    // v17 -> v18: stock sale realized gain/loss rows get the `Stock sale` tag
+    // so they group under that slice in tag-mode dashboard pies. Older rows
+    // had no tag and showed as untagged.
+    if (oldVersion < 18) {
+      final meta = await db.query(
+        'SELECT node_id, modified FROM transactions '
+        'WHERE modified IS NOT NULL ORDER BY modified DESC LIMIT 1',
+      );
+      final nodeId = meta.isNotEmpty
+          ? (meta.first['node_id'] as String? ?? _newId())
+          : _newId();
+      Hlc clock;
+      try {
+        clock = meta.isNotEmpty && meta.first['modified'] is String
+            ? Hlc.parse(meta.first['modified'] as String)
+            : Hlc.zero(nodeId);
+      } catch (_) {
+        clock = Hlc.zero(nodeId);
+      }
+      // The upgrade executor writes raw SQL, so the CRDT columns that the
+      // normal path adds automatically must be supplied here.
+      String nextHlc() {
+        try {
+          clock = clock.increment();
+        } catch (_) {
+          clock = Hlc.now(clock.nodeId);
+        }
+        return clock.toString();
+      }
+
+      final userRows = await db.query(
+        'SELECT DISTINCT user_id FROM transactions WHERE is_hidden = 1 '
+        'AND is_deleted = 0 AND tag_id IS NULL',
+      );
+      for (final row in userRows) {
+        final userId = row['user_id'] as String?;
+        if (userId == null) continue;
+        final existing = await db.query(
+          'SELECT id FROM tags WHERE user_id = ? AND lower(name) = ? LIMIT 1',
+          [userId, 'stock sale'],
+        );
+        String tagId;
+        if (existing.isNotEmpty) {
+          tagId = existing.first['id'] as String;
+          final hlc = nextHlc();
+          await db.execute(
+            'UPDATE tags SET is_deleted = 0, hlc = ?, node_id = ?, '
+            'modified = ? WHERE id = ? AND user_id = ?',
+            [hlc, clock.nodeId, hlc, tagId, userId],
+          );
+        } else {
+          tagId = 'stock_sale_tag_$userId';
+          final occupied = await db.query(
+            'SELECT id FROM tags WHERE id = ? LIMIT 1',
+            [tagId],
+          );
+          if (occupied.isNotEmpty) tagId = _newId();
+          final hlc = nextHlc();
+          await db.execute(
+            'INSERT INTO tags (id, user_id, name, color, hlc, node_id, modified) '
+            'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+            [tagId, userId, 'Stock sale', '#1976D2', hlc, clock.nodeId, hlc],
+          );
+        }
+        final hlc = nextHlc();
+        await db.execute(
+          'UPDATE transactions SET tag_id = ?, hlc = ?, node_id = ?, '
+          'modified = ? WHERE user_id = ? AND is_hidden = 1 '
+          'AND is_deleted = 0 AND tag_id IS NULL',
+          [tagId, hlc, clock.nodeId, hlc, userId],
+        );
+      }
+    }
   }
 
   Future<void> _createIndexes(CrdtTableExecutor db) async {
@@ -1959,6 +2032,7 @@ void setUserId(String userId) {
         amount: realized.abs(),
         transactionType: realized > Decimal.zero ? 'income' : 'expense',
         accountId: line['account_id'] as String,
+        tagId: await _stockSaleTagId(),
         currency: accountCurrency,
         isHidden: true,
       );
@@ -2424,6 +2498,39 @@ void setUserId(String userId) {
       }
     }
     return createTag(name: normalized);
+  }
+
+  /// The `Stock sale` tag carried by realized gain/loss rows. Reuses a tag
+  /// with that name (reviving a deleted one) and falls back to a stable id so
+  /// two devices upgrading cannot create duplicate tags.
+  Future<String?> _stockSaleTagId() async {
+    if (_userId == null) return null;
+    final db = await database;
+    final existing = await db.query(
+      'SELECT id FROM tags WHERE user_id = ? AND lower(name) = ? LIMIT 1',
+      [_userId, 'stock sale'],
+    );
+    if (existing.isNotEmpty) {
+      final id = existing.first['id'] as String;
+      await db.execute(
+        'UPDATE tags SET is_deleted = 0 WHERE id = ? AND user_id = ?',
+        [id, _userId],
+      );
+      _invalidateTagColorsCache();
+      return id;
+    }
+    var id = 'stock_sale_tag_$_userId';
+    final occupied = await db.query(
+      'SELECT id FROM tags WHERE id = ? LIMIT 1',
+      [id],
+    );
+    if (occupied.isNotEmpty) id = _newId();
+    await db.execute(
+      'INSERT INTO tags (id, user_id, name, color) VALUES (?1, ?2, ?3, ?4)',
+      [id, _userId, 'Stock sale', '#1976D2'],
+    );
+    _invalidateTagColorsCache();
+    return id;
   }
 
   /// Returns the tag most frequently attached to past transactions whose
@@ -4292,7 +4399,7 @@ void setUserId(String userId) {
   }) async {
     final db = await database;
     final now = DateTime.now();
-    final startDate = now.subtract(Duration(days: numMonths * 30)).toIso8601String().substring(0, 10);
+    final startDate = DateTime(now.year, now.month - numMonths + 1, 1).toIso8601String().substring(0, 10);
     final endDate = now.toIso8601String().substring(0, 10);
 
     final rows = await db.query('''
@@ -4334,6 +4441,18 @@ void setUserId(String userId) {
     return prefixes.any((p) => desc.startsWith(p));
   }
 
+  /// Stock sale rows are stored as `Stock sale: SYMBOL`; the tag drill-down is
+  /// already under the `Stock sale` tag, so only the symbol belongs there.
+  static String _detailDescriptionLabel(String? description, bool isHidden) {
+    if (description == null) return 'Uncategorized';
+    const prefix = 'Stock sale:';
+    if (isHidden && description.startsWith(prefix)) {
+      final symbol = description.substring(prefix.length).trim();
+      if (symbol.isNotEmpty) return symbol;
+    }
+    return description;
+  }
+
   Future<List<Map<String, dynamic>>> getTopTags({
     String transactionType = 'expense',
     int numMonths = 6,
@@ -4342,7 +4461,7 @@ void setUserId(String userId) {
   }) async {
     final db = await database;
     final now = DateTime.now();
-    final startDate = now.subtract(Duration(days: numMonths * 30)).toIso8601String().substring(0, 10);
+    final startDate = DateTime(now.year, now.month - numMonths + 1, 1).toIso8601String().substring(0, 10);
     final endDate = now.toIso8601String().substring(0, 10);
 
     final rows = await db.query('''
@@ -5013,7 +5132,7 @@ void setUserId(String userId) {
     if (startDate.compareTo(clampedEnd) > 0) return {};
 
     final rows = await db.query(
-      'SELECT t.amount, t.currency, tg.name as tag_name, d.name as description_name '
+      'SELECT t.amount, t.currency, t.is_hidden, tg.name as tag_name, d.name as description_name '
       'FROM transactions t LEFT JOIN tags tg ON t.tag_id = tg.id AND tg.is_deleted = 0 '
       'LEFT JOIN descriptions d ON t.description_id = d.id AND d.is_deleted = 0 '
       'WHERE t.transaction_type = ? AND t.date >= ? AND t.date <= ? AND t.user_id = ? AND t.is_deleted = 0',
@@ -5026,7 +5145,10 @@ void setUserId(String userId) {
       if (_isTransferDescription(desc)) continue;
       final rowTag = row['tag_name'] as String? ?? Translator.t('tag_untagged');
       if (rowTag != tag) continue;
-      final category = desc ?? 'Uncategorized';
+      final category = _detailDescriptionLabel(
+        desc,
+        (row['is_hidden'] as int? ?? 0) != 0,
+      );
       final rawAmount = await _decryptAmount(row['amount']);
       final txnCurrency = (row['currency'] as String?) ?? 'EUR';
 

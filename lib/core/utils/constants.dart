@@ -1,4 +1,4 @@
-const int dbVersion = 17;
+const int dbVersion = 18;
 const String dbName = 'peadra.db';
 
 const int defaultDisplayLimit = 30;

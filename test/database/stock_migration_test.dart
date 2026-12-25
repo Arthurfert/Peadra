@@ -267,6 +267,54 @@ void main() {
     expect(sub.single['name'], 'Japan');
     expect(sub.single['saved_amount'], 500.0);
   });
+
+  test('v17 -> v18 migration tags existing stock sale rows', () async {
+    final dir = await Directory.systemTemp.createTemp('peadra_stock_sale_tag');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = p.join(dir.path, 'peadra.db');
+
+    final before = await SqliteCrdt.open(
+      path,
+      version: 17,
+      onCreate: (db, version) => _createSchema(db, 17),
+    );
+    await before.execute(
+      'INSERT INTO users (id, username, password_hash) VALUES (?1, ?2, ?3)',
+      ['u1', 'Arthur', 'hash'],
+    );
+    await before.execute(
+      'INSERT INTO transactions (id, user_id, date, amount, transaction_type, '
+      'currency, is_hidden) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+      ['t1', 'u1', '2026-01-15', 50.0, 'income', 'EUR', 1],
+    );
+    await before.execute(
+      'INSERT INTO transactions (id, user_id, date, amount, transaction_type, '
+      'currency, is_hidden) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
+      ['t2', 'u1', '2026-01-16', 10.0, 'expense', 'EUR', 0],
+    );
+    await before.close();
+
+    final upgraded = await SqliteCrdt.open(
+      path,
+      version: dbVersion,
+      onUpgrade: DatabaseManager.instance.upgradeForTest,
+    );
+    addTearDown(upgraded.close);
+
+    final tags = await upgraded.query('SELECT id, user_id, name FROM tags');
+    expect(tags, hasLength(1));
+    expect(tags.single['name'], 'Stock sale');
+    final saleTxn = await upgraded.query(
+      'SELECT tag_id FROM transactions WHERE id = ?',
+      ['t1'],
+    );
+    expect(saleTxn.single['tag_id'], tags.single['id']);
+    final normalTxn = await upgraded.query(
+      'SELECT tag_id FROM transactions WHERE id = ?',
+      ['t2'],
+    );
+    expect(normalTxn.single['tag_id'], isNull);
+  });
 }
 
 Future<void> _createSchema(CrdtTableExecutor db, int version) async {
@@ -329,6 +377,7 @@ Future<void> _createSchema(CrdtTableExecutor db, int version) async {
       notes TEXT,
       recurring_id TEXT,
       ${version >= 10 ? 'pinned INTEGER NOT NULL DEFAULT 0,' : ''}
+      ${version >= 14 ? 'is_hidden INTEGER NOT NULL DEFAULT 0,' : ''}
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id)

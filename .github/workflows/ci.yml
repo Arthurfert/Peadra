@@ -16,7 +16,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.50.0
+          flutter-version: 3.50.4
           cache: true
 
       - name: Install SQLite3 native libraries
@@ -42,7 +42,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.50.0
+          flutter-version: 3.50.4
           cache: true
 
       - name: Install dependencies
@@ -94,7 +94,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.50.0
+          flutter-version: 3.50.4
           cache: true
 
       - name: Decode signing certificate
@@ -157,7 +157,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.50.0
+          flutter-version: 3.50.4
           cache: true
 
       - name: Decode signing keystore

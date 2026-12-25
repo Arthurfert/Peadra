@@ -272,6 +272,18 @@ void main() {
         final summary = await db.getMonthlySummary();
         expect(summary['income'], Decimal.fromInt(50));
 
+        final tagDistribution = await db.getCurrentMonthTagDistribution(
+          transactionType: 'income',
+        );
+        expect(tagDistribution['Stock sale'], Decimal.fromInt(50));
+        final detail = await db.getCurrentMonthTagDescriptionBreakdown(
+          transactionType: 'income',
+          tag: 'Stock sale',
+        );
+        expect(detail, {'NASDAQ:AAPL': Decimal.fromInt(50)});
+        final tags = await db.getAllTags();
+        expect(tags.where((t) => t.name == 'Stock sale'), hasLength(1));
+
         final lines = await db.getStockLines(accountId);
         expect(lines.single.remainingQuantity, 1);
         final allLines = await db.getStockLines(accountId, includeSold: true);

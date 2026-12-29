@@ -12,6 +12,7 @@ const bool defaultLineChartDots = true;
 const String defaultAssetsGranularity = 'monthly';
 const bool defaultShowNavLabels = false;
 const bool defaultShowStatSubtitles = true;
+const bool defaultExcludeStocksFromTotal = false;
 const bool defaultShowWorkHours = false;
 const double defaultHourlyRate = 0.0;
 const bool defaultHideUpdateNotifications = false;

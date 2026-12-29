@@ -59,6 +59,7 @@ class Translator {
       'tooltip_settings': 'Settings',
       'tooltip_logout': 'Logout',
       'dash_total_assets': 'Total Assets',
+      'dash_with_stocks': '{amount} with stock accounts',
       'dash_last_month': 'from last month',
       'dash_forecast': 'Forecast',
       'dash_title': 'Welcome {user}',
@@ -368,6 +369,9 @@ class Translator {
       'param_stat_subtitles': 'Stat card subtitles',
       'param_stat_subtitles_desc':
           'Show the small caption under stat card values.',
+      'param_exclude_stocks': 'Exclude stocks from total assets',
+      'param_exclude_stocks_desc':
+          'Leave stock accounts out of the dashboard total assets amount.',
       'param_work_hours': 'Work-hours equivalent',
       'param_work_hours_desc':
           'Show below each amount how many hours of work it represents.',
@@ -696,6 +700,7 @@ class Translator {
       'tooltip_settings': 'Param\u00e8tres',
       'tooltip_logout': 'D\u00e9connexion',
       'dash_total_assets': 'Patrimoine total',
+      'dash_with_stocks': '{amount} avec les comptes boursiers',
       'dash_last_month': 'par rapport au mois dernier',
       'dash_forecast': 'Prévision',
       'dash_title': 'Bienvenue {user}',
@@ -1021,6 +1026,9 @@ class Translator {
       'param_stat_subtitles': 'Sous-titres des stats',
       'param_stat_subtitles_desc':
           'Afficher la petite l\u00e9gende sous les valeurs des cartes.',
+      'param_exclude_stocks': 'Exclure la bourse du patrimoine total',
+      'param_exclude_stocks_desc':
+          'Ne pas inclure les comptes boursiers dans le montant du patrimoine total du tableau de bord.',
       'param_work_hours': '\u00c9quivalent en heures de travail',
       'param_work_hours_desc':
           'Afficher sous chaque montant le nombre d\u2019heures de travail qu\u2019il repr\u00e9sente.',
@@ -1372,6 +1380,7 @@ class Translator {
       'tooltip_settings': 'Ajustes',
       'tooltip_logout': 'Cerrar sesión',
       'dash_total_assets': 'Patrimonio total',
+      'dash_with_stocks': '{amount} con las cuentas de bolsa',
       'dash_last_month': 'respecto al mes pasado',
       'dash_forecast': 'Previsión',
       'dash_title': 'Hola, {user}',
@@ -1688,6 +1697,9 @@ class Translator {
       'param_stat_subtitles': 'Subtítulos de las estadísticas',
       'param_stat_subtitles_desc':
           'Mostrar la pequeña leyenda bajo los valores de las tarjetas.',
+      'param_exclude_stocks': 'Excluir la bolsa del patrimonio total',
+      'param_exclude_stocks_desc':
+          'No incluir las cuentas de bolsa en el importe del patrimonio total del panel.',
       'param_work_hours': 'Equivalente en horas de trabajo',
       'param_work_hours_desc':
           'Mostrar bajo cada importe cuántas horas de trabajo representa.',
@@ -2028,6 +2040,7 @@ class Translator {
       'tooltip_settings': '設定',
       'tooltip_logout': 'ログアウト',
       'dash_total_assets': '総資産',
+      'dash_with_stocks': '{amount}（株式口座を含む）',
       'dash_last_month': '先月比',
       'dash_forecast': '予測',
       'dash_title': 'ようこそ、{user}さん',
@@ -2319,6 +2332,8 @@ class Translator {
       'param_nav_labels_desc': 'ナビゲーションバーのアイコンの下に文字を表示します。',
       'param_stat_subtitles': '統計カードの説明',
       'param_stat_subtitles_desc': '統計カードの数値の下に小さな説明を表示します。',
+      'param_exclude_stocks': '総資産から株式を除外',
+      'param_exclude_stocks_desc': 'ダッシュボードの総資産額に株式口座を含めません。',
       'param_work_hours': '労働時間換算',
       'param_work_hours_desc': '各金額の下に、労働時間に換算した時間を表示します。',
       'param_work_hours_rate': '1時間あたりの時給',
@@ -2625,6 +2640,7 @@ class Translator {
       'tooltip_settings': '设置',
       'tooltip_logout': '退出登录',
       'dash_total_assets': '总资产',
+      'dash_with_stocks': '{amount}（含股票账户）',
       'dash_last_month': '较上月',
       'dash_forecast': '预测',
       'dash_title': '欢迎，{user}',
@@ -2916,6 +2932,8 @@ class Translator {
       'param_nav_labels_desc': '在导航栏图标下方显示文字。',
       'param_stat_subtitles': '统计卡片副标题',
       'param_stat_subtitles_desc': '在统计卡片数值下方显示小字说明。',
+      'param_exclude_stocks': '从总资产中排除股票',
+      'param_exclude_stocks_desc': '不在仪表盘总资产金额中包含股票账户。',
       'param_work_hours': '折合工作时长',
       'param_work_hours_desc': '在每个金额下方显示相当于多少工作时间。',
       'param_work_hours_rate': '每小时价值',
@@ -3222,6 +3240,7 @@ class Translator {
       'tooltip_settings': 'Einstellungen',
       'tooltip_logout': 'Abmelden',
       'dash_total_assets': 'Gesamtvermögen',
+      'dash_with_stocks': '{amount} mit Aktienkonten',
       'dash_last_month': 'seit letztem Monat',
       'dash_forecast': 'Prognose',
       'dash_title': 'Willkommen, {user}',
@@ -3513,6 +3532,8 @@ class Translator {
       'param_nav_labels_desc': 'Zeigt Text unter den Symbolen der Navigationsleiste an.',
       'param_stat_subtitles': 'Untertitel Statistik-Karten',
       'param_stat_subtitles_desc': 'Zeigt die kleine Beschriftung unter den Werten der Statistik-Karten an.',
+      'param_exclude_stocks': 'Aktien vom Gesamtvermögen ausschließen',
+      'param_exclude_stocks_desc': 'Aktienkonten nicht in das Gesamtvermögen des Dashboards einbeziehen.',
       'param_work_hours': 'Arbeitsstunden-Äquivalent',
       'param_work_hours_desc': 'Zeigt unter jedem Betrag an, wie vielen Arbeitsstunden er entspricht.',
       'param_work_hours_rate': 'Wert einer Stunde',

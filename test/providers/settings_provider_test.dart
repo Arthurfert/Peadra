@@ -35,6 +35,24 @@ void main() {
     });
   });
 
+  group('SettingsProvider exclude stocks from total assets', () {
+    test('defaults to disabled and persists across a reload', () async {
+      initializeTestDatabase();
+      final dm = DatabaseManager.instance;
+      await dm.openInMemoryForTest(userId: 'user-exclude-stocks');
+
+      final settings = SettingsProvider();
+      expect(settings.excludeStocksFromTotal, defaultExcludeStocksFromTotal);
+
+      await settings.setExcludeStocksFromTotal(true, dm);
+      expect(settings.excludeStocksFromTotal, isTrue);
+
+      final reloaded = SettingsProvider();
+      await reloaded.loadFromSettings(dm);
+      expect(reloaded.excludeStocksFromTotal, isTrue);
+    });
+  });
+
   group('SettingsProvider work-hours equivalent', () {
     test('toggle and hourly rate persist across a reload', () async {
       initializeTestDatabase();

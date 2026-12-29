@@ -169,6 +169,7 @@ class _ParametersViewState extends State<ParametersView> {
             if (isPhone) _buildNavLabelsTile(settings, colors),
             if (isPhone) _buildNavOrderTile(settings, colors),
             _buildStatSubtitlesTile(settings, colors),
+            _buildExcludeStocksTile(settings, colors),
           ], icon: Icons.settings),
           const SizedBox(height: 8),
           _buildSection(Translator.t('param_transactions'), colors, [
@@ -829,6 +830,33 @@ class _ParametersViewState extends State<ParametersView> {
       trailing: Switch(
         value: settings.showStatSubtitles,
         onChanged: (value) => settings.setShowStatSubtitles(value, _db),
+        activeThumbColor: colors.accent,
+      ),
+    );
+  }
+
+  Widget _buildExcludeStocksTile(
+      SettingsProvider settings, PeadraColors colors) {
+    if (ResponsiveLayout.isPhone(context)) {
+      return _mobileSettingRow(
+        colors,
+        Translator.t('param_exclude_stocks'),
+        trailing: _boolStateButton(
+          colors,
+          settings.excludeStocksFromTotal,
+          (value) => settings.setExcludeStocksFromTotal(value, _db),
+        ),
+      );
+    }
+
+    return ListTile(
+      title: Text(Translator.t('param_exclude_stocks'),
+          style: TextStyle(color: colors.text)),
+      subtitle: Text(Translator.t('param_exclude_stocks_desc'),
+          style: TextStyle(color: colors.textSecondary, fontSize: 12)),
+      trailing: Switch(
+        value: settings.excludeStocksFromTotal,
+        onChanged: (value) => settings.setExcludeStocksFromTotal(value, _db),
         activeThumbColor: colors.accent,
       ),
     );

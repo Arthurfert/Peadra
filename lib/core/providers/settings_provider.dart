@@ -16,6 +16,7 @@ class SettingsProvider extends ChangeNotifier {
   String _assetsGranularity = defaultAssetsGranularity;
   bool _showNavLabels = defaultShowNavLabels;
   bool _showStatSubtitles = defaultShowStatSubtitles;
+  bool _excludeStocksFromTotal = defaultExcludeStocksFromTotal;
   bool _showWorkHours = defaultShowWorkHours;
   double _hourlyRate = defaultHourlyRate;
   bool _hideUpdateNotifications = defaultHideUpdateNotifications;
@@ -33,6 +34,7 @@ class SettingsProvider extends ChangeNotifier {
   String get assetsGranularity => _assetsGranularity;
   bool get showNavLabels => _showNavLabels;
   bool get showStatSubtitles => _showStatSubtitles;
+  bool get excludeStocksFromTotal => _excludeStocksFromTotal;
   bool get showWorkHours => _showWorkHours;
   double get hourlyRate => _hourlyRate;
   bool get hideUpdateNotifications => _hideUpdateNotifications;
@@ -60,6 +62,8 @@ class SettingsProvider extends ChangeNotifier {
       db.getSetting('hide_update_notifications', defaultValue: defaultHideUpdateNotifications.toString()),
       db.getSetting('show_whats_new', defaultValue: defaultShowWhatsNew.toString()),
       db.getSetting('nav_order', defaultValue: encodeNavOrder(defaultNavOrder)),
+      db.getSetting('exclude_stocks_from_total',
+          defaultValue: defaultExcludeStocksFromTotal.toString()),
     ]);
     _displayLimit = int.tryParse(values[0] ?? defaultDisplayLimit.toString()) ?? defaultDisplayLimit;
     _maxPieCategories = int.tryParse(values[1] ?? defaultMaxPieCategories.toString()) ?? defaultMaxPieCategories;
@@ -77,6 +81,7 @@ class SettingsProvider extends ChangeNotifier {
     _hideUpdateNotifications = values[13] == 'true';
     _showWhatsNew = values[14] == 'true';
     _navOrder = parseNavOrder(values[15]);
+    _excludeStocksFromTotal = values[16] == 'true';
     notifyListeners();
   }
 
@@ -165,6 +170,14 @@ class SettingsProvider extends ChangeNotifier {
     _showStatSubtitles = show;
     await db.setSetting('show_stat_subtitles', show.toString());
     LogService().log('Show stat subtitles set to $show');
+    notifyListeners();
+  }
+
+  Future<void> setExcludeStocksFromTotal(bool exclude, DatabaseManager db) async {
+    if (_excludeStocksFromTotal == exclude) return;
+    _excludeStocksFromTotal = exclude;
+    await db.setSetting('exclude_stocks_from_total', exclude.toString());
+    LogService().log('Exclude stocks from total assets set to $exclude');
     notifyListeners();
   }
 

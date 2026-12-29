@@ -35,6 +35,8 @@ class _DashboardViewState extends State<DashboardView> {
   Decimal _balance = Decimal.zero;
   Decimal _savings = Decimal.zero;
   Decimal _totalAssets = Decimal.zero;
+  Decimal _totalAssetsWithStocks = Decimal.zero;
+  bool _hasStockAccounts = false;
   Decimal _previousBalance = Decimal.zero;
   Decimal _previousIncome = Decimal.zero;
   Decimal _previousExpenses = Decimal.zero;
@@ -68,6 +70,7 @@ class _DashboardViewState extends State<DashboardView> {
   String _lastMonthMode = '';
   String _lastDashboardPieView = '';
   String _lastAssetsGranularity = '';
+  bool _lastExcludeStocksFromTotal = false;
   StockSnapshot? _stockSnapshot;
   List<Account> _stockAccounts = [];
   Map<String, StockSnapshot> _stockSnapshots = {};
@@ -108,14 +111,18 @@ class _DashboardViewState extends State<DashboardView> {
         context.watch<SettingsProvider>().dashboardPieView;
     final assetsGranularity =
         context.watch<SettingsProvider>().assetsGranularity;
+    final excludeStocks =
+        context.watch<SettingsProvider>().excludeStocksFromTotal;
     if (currency != _lastCurrency ||
         monthMode != _lastMonthMode ||
         categoriesView != _lastDashboardPieView ||
-        assetsGranularity != _lastAssetsGranularity) {
+        assetsGranularity != _lastAssetsGranularity ||
+        excludeStocks != _lastExcludeStocksFromTotal) {
       _lastCurrency = currency;
       _lastMonthMode = monthMode;
       _lastDashboardPieView = categoriesView;
       _lastAssetsGranularity = assetsGranularity;
+      _lastExcludeStocksFromTotal = excludeStocks;
       _loadData();
     }
   }
@@ -127,6 +134,8 @@ class _DashboardViewState extends State<DashboardView> {
       final isRolling = monthMode == 'rolling';
       final isTagMode = context.read<SettingsProvider>().dashboardPieView == 'tags';
       final assetsGranularity = context.read<SettingsProvider>().assetsGranularity;
+      final excludeStocks =
+          context.read<SettingsProvider>().excludeStocksFromTotal;
 
       final now = DateTime.now();
       // Same day of last month (clamped to the shorter month) for the
@@ -267,19 +276,29 @@ class _DashboardViewState extends State<DashboardView> {
         targetCurrency: currency,
       );
 
-      var totalAssets = (results[2] as Decimal?) ?? Decimal.zero;
-      var previousTotalAssetsMonthAgo = (results[15] as Decimal?) ??
+      final bankTotalAssets = (results[2] as Decimal?) ?? Decimal.zero;
+      final bankPreviousTotalAssetsMonthAgo = (results[15] as Decimal?) ??
           (results[14] as Decimal?) ??
           Decimal.zero;
+      var totalAssets = bankTotalAssets;
+      var previousTotalAssetsMonthAgo = bankPreviousTotalAssetsMonthAgo;
+      var totalAssetsWithStocks = bankTotalAssets;
+      var hasStockAccounts = false;
       var accountsDistribution =
           (results[4] as List<Map<String, dynamic>>?) ?? [];
       var assetsHistory = (results[6] as List<Map<String, dynamic>>?) ?? [];
 
       if (stockSnapshot != null && stockAccounts.isNotEmpty) {
-        totalAssets += stockSnapshot.total;
-        previousTotalAssetsMonthAgo += stockSnapshot.valueAt(
-          isRolling ? balanceBaselineDate : lastMonthSameDayEnd,
-        );
+        hasStockAccounts = true;
+        totalAssetsWithStocks = bankTotalAssets + stockSnapshot.total;
+        if (!excludeStocks) {
+          totalAssets = totalAssetsWithStocks;
+          previousTotalAssetsMonthAgo = bankPreviousTotalAssetsMonthAgo +
+              stockSnapshot.valueAt(
+                isRolling ? balanceBaselineDate : lastMonthSameDayEnd,
+              );
+          assetsHistory = _addStockToHistory(assetsHistory, stockSnapshot);
+        }
         accountsDistribution = [
           ...accountsDistribution,
           {
@@ -291,7 +310,6 @@ class _DashboardViewState extends State<DashboardView> {
             'currency': currency,
           },
         ];
-        assetsHistory = _addStockToHistory(assetsHistory, stockSnapshot);
       }
 
       if (mounted) {
@@ -299,6 +317,8 @@ class _DashboardViewState extends State<DashboardView> {
           _balance = (results[0] as Decimal?) ?? Decimal.zero;
           _savings = (results[1] as Decimal?) ?? Decimal.zero;
           _totalAssets = totalAssets;
+          _totalAssetsWithStocks = totalAssetsWithStocks;
+          _hasStockAccounts = hasStockAccounts;
           _monthlySummary = (results[3] as Map<String, Decimal>?) ?? {};
           _accountsDistribution = accountsDistribution;
           _cashFlowData = (results[5] as List<Map<String, dynamic>>?) ?? [];
@@ -388,6 +408,8 @@ class _DashboardViewState extends State<DashboardView> {
     try {
       final currency = context.read<SettingsProvider>().currency;
       final assetsGranularity = context.read<SettingsProvider>().assetsGranularity;
+      final excludeStocks =
+          context.read<SettingsProvider>().excludeStocksFromTotal;
       final isCustom = _isCustomRange;
 
       final results = await Future.wait([
@@ -410,7 +432,7 @@ class _DashboardViewState extends State<DashboardView> {
         setState(() {
           _cashFlowData = results[0];
           final history = results[1];
-          _assetsHistory = _stockSnapshot == null
+          _assetsHistory = (_stockSnapshot == null || excludeStocks)
               ? history
               : _addStockToHistory(history, _stockSnapshot!);
         });
@@ -1238,6 +1260,8 @@ class _DashboardViewState extends State<DashboardView> {
         context.select<SettingsProvider, int>((s) => s.maxPieCategories);
     final lineChartDots =
         context.select<SettingsProvider, bool>((s) => s.lineChartDots);
+    final excludeStocksFromTotal = context.select<SettingsProvider, bool>(
+        (s) => s.excludeStocksFromTotal);
     final isTagMode =
         context.select<SettingsProvider, bool>((s) => s.dashboardPieView == 'tags');
     final username = context.select<AuthProvider, String>((a) => a.username);
@@ -1307,8 +1331,11 @@ class _DashboardViewState extends State<DashboardView> {
         // desktop window the mobile layout is used, so the card must use
         // the mobile treatment too.
         final isNarrow = constraints.maxWidth <= 800;
-        final totalAsset =
-            _buildTotalAssetCard(colors, currency, isNarrow: isNarrow, username: username);
+        final totalAsset = _buildTotalAssetCard(
+            colors, currency,
+            isNarrow: isNarrow,
+            username: username,
+            excludeStocks: excludeStocksFromTotal);
         if (constraints.maxWidth > 800) {
           return DashboardViewDesktop(
             header: header,
@@ -1346,7 +1373,7 @@ class _DashboardViewState extends State<DashboardView> {
   /// Mobile/narrow hero: surface card containing the greeting at the top
   /// and the centered total-asset amount, with the stat-card shadow.
   Widget _buildTotalAssetBanner(PeadraColors colors, double? change,
-      String amount, String username) {
+      String amount, String username, String? withStocksLine) {
     return Card(
       margin: EdgeInsets.zero,
       color: colors.surface,
@@ -1381,6 +1408,13 @@ class _DashboardViewState extends State<DashboardView> {
                   ),
                 ),
               ),
+              if (withStocksLine != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  withStocksLine,
+                  style: TextStyle(fontSize: 11, color: colors.textSecondary),
+                ),
+              ],
               if (change != null) ...[
                 const SizedBox(height: 4),
                 Row(
@@ -1403,12 +1437,20 @@ class _DashboardViewState extends State<DashboardView> {
   }
 
   Widget _buildTotalAssetCard(PeadraColors colors, String currency,
-      {required bool isNarrow, required String username}) {
+      {required bool isNarrow,
+      required String username,
+      required bool excludeStocks}) {
     final totalChange = _changePct(_totalAssets, _previousTotalAssetsMonthAgo);
     final formattedAmount = CurrencyService.formatAmount(_totalAssets, currency);
+    final withStocksLine = excludeStocks && _hasStockAccounts
+        ? Translator.t('dash_with_stocks', params: {
+            'amount': CurrencyService.formatAmount(
+                _totalAssetsWithStocks, currency),
+          })
+        : null;
     if (isNarrow) {
-      return _buildTotalAssetBanner(
-          colors, totalChange, formattedAmount, username);
+      return _buildTotalAssetBanner(colors, totalChange, formattedAmount,
+          username, withStocksLine);
     }
     return Card(
       color: colors.surface,
@@ -1446,6 +1488,13 @@ class _DashboardViewState extends State<DashboardView> {
                 ),
               ),
             ),
+            if (withStocksLine != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                withStocksLine,
+                style: TextStyle(fontSize: 11, color: colors.textSecondary),
+              ),
+            ],
           ],
         ),
       ),
